@@ -1,0 +1,48 @@
+# Pages CMS config: every editable field maps to /dist/content/site.json
+# This file lives at the ROOT of your GitHub repository.
+media:
+  input: dist/assets
+  output: /assets
+  categories: [image]
+  rename: safe
+
+content:
+  - name: homepage
+    label: Lean is Law - Homepage & settings
+    type: file
+    path: dist/content/site.json
+    fields:
+      - { name: homepage_accent, label: 'Homepage main red colour (#RRGGBB)', type: string }
+      - { name: questionnaire_accent, label: 'Questionnaire highlight colour (#RRGGBB)', type: string }
+      - { name: hero_eyebrow, label: 'Small text above homepage title', type: string }
+      - { name: hero_line_1, label: 'Big homepage heading - line 1', type: string }
+      - { name: hero_line_2, label: 'Big homepage heading - line 2', type: string }
+      - { name: hero_line_3, label: 'Big red heading - line 3', type: string }
+      - { name: hero_description, label: 'Paragraph below big heading', type: text }
+      - { name: hero_image, label: 'Large gym photo', type: image }
+      - { name: hero_image_alt, label: 'Image description for accessibility', type: string }
+      - { name: plan_title_1, label: 'Benefits heading - line 1', type: string }
+      - { name: plan_title_2, label: 'Benefits heading - line 2', type: string }
+      - { name: plan_description, label: 'Benefits introduction', type: text }
+      - { name: training_heading, label: 'Training card - heading', type: string }
+      - { name: training_description, label: 'Training card - description', type: text }
+      - { name: food_heading, label: 'Nutrition card - heading', type: string }
+      - { name: food_description, label: 'Nutrition card - description', type: text }
+      - { name: reason_heading, label: 'Explanation card - heading', type: string }
+      - { name: reason_description, label: 'Explanation card - description', type: text }
+      - { name: offer_title_1, label: 'Price section title - line 1', type: string }
+      - { name: offer_title_2, label: 'Price section title - line 2', type: string }
+      - { name: offer_description, label: 'Price section description', type: text }
+      - { name: price_rupees, label: 'Proposed price in rupees', type: number }
+      - { name: faq_subscription_question, label: 'FAQ - Is it a subscription? (question)', type: string }
+      - { name: faq_subscription_answer, label: 'FAQ - Is it a subscription? (answer)', type: text }
+      - { name: faq_gym_question, label: 'FAQ - Do I need a gym? (question)', type: string }
+      - { name: faq_gym_answer, label: 'FAQ - Do I need a gym? (answer)', type: text }
+      - { name: faq_personalisation_question, label: 'FAQ - Personalisation (question)', type: string }
+      - { name: faq_personalisation_answer, label: 'FAQ - Personalisation (answer)', type: text }
+      - { name: closing_headline, label: 'Final large heading', type: string }
+      - { name: footer_tagline, label: 'Footer short description', type: string }
+
+settings:
+  content:
+    merge: true
