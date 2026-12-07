@@ -1,0 +1,30 @@
+/* Safe, optional visual choices managed in Pages CMS. Defaults match the original website. */
+@media(min-width:821px){
+  .hero.hero-image-left .hero-copy {grid-column:2;grid-row:1}
+  .hero.hero-image-left .hero-visual {grid-column:1;grid-row:1}
+  .hero.hero-image-wide {grid-template-columns:.78fr 1.22fr}
+  .hero.hero-text-wide {grid-template-columns:1.22fr .78fr}
+}
+.hero.hero-centered-copy .hero-copy {text-align:center}
+.hero.hero-centered-copy .hero-description {margin-left:auto;margin-right:auto}
+.hero.hero-centered-copy .eyebrow {justify-content:center}
+.hero.hero-centered-copy .hero-actions {justify-content:center}
+.hero-visual.media-focus-top>img {object-position:50% 10%}
+.hero-visual.media-focus-bottom>img {object-position:50% 90%}
+.hero-visual.media-compact {height:440px}
+.hero-visual.media-tall {height:680px}
+.home-spacing-compact .section {padding-top:70px;padding-bottom:70px}
+.home-spacing-airy .section {padding-top:130px;padding-bottom:130px}
+.feature-photo {display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;margin-bottom:23px}
+.feature.has-feature-photo .feature-symbol {display:none}
+.closing.has-background-photo {position:relative;isolation:isolate;overflow:hidden}
+.closing.has-background-photo .closing-background-photo {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.closing.has-background-photo::before {content:"";position:absolute;inset:0;background:rgba(8,8,8,.74);z-index:-1}
+.closing.has-background-photo .closing-inner {position:relative}
+@media(max-width:820px){
+  .hero.hero-image-left .hero-visual {order:-1}
+  .hero-visual.media-compact {height:380px}
+  .hero-visual.media-tall {height:520px}
+  .home-spacing-compact .section {padding-top:52px;padding-bottom:52px}
+  .home-spacing-airy .section {padding-top:95px;padding-bottom:95px}
+}
