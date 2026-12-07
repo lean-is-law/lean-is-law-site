@@ -43,6 +43,78 @@ content:
       - { name: closing_headline, label: 'Final large heading', type: string }
       - { name: footer_tagline, label: 'Footer short description', type: string }
 
+      - name: design
+        type: object
+        label: 'Design controls: photos, layout and sections'
+        description: 'Change the big photos, choose layouts, hide sections and move them up or down without editing code.'
+        fields:
+          - name: hero_layout
+            type: select
+            label: 'Top section: choose photo and text layout'
+            options:
+              values:
+                - { name: standard, label: 'Original - photo on right' }
+                - { name: image-left, label: 'Photo on left' }
+                - { name: image-wide, label: 'Make the photo wider' }
+                - { name: text-wide, label: 'Make the heading wider' }
+          - name: hero_text_alignment
+            type: select
+            label: 'Top section: text alignment'
+            options:
+              values:
+                - { name: left, label: 'Left (original)' }
+                - { name: center, label: 'Centered' }
+          - name: hero_image_focus
+            type: select
+            label: 'Top section: which part of the big picture shows'
+            options:
+              values:
+                - { name: center, label: 'Middle (original)' }
+                - { name: top, label: 'Top' }
+                - { name: bottom, label: 'Bottom' }
+          - name: hero_image_height
+            type: select
+            label: 'Top section: big picture height'
+            options:
+              values:
+                - { name: standard, label: 'Normal (original)' }
+                - { name: compact, label: 'Shorter' }
+                - { name: tall, label: 'Taller' }
+          - name: section_spacing
+            type: select
+            label: 'Space between homepage sections'
+            options:
+              values:
+                - { name: standard, label: 'Normal (original)' }
+                - { name: compact, label: 'Less space' }
+                - { name: airy, label: 'More space' }
+          - { name: benefits_training_image, type: image, label: 'Optional photo: workout benefits card' }
+          - { name: benefits_food_image, type: image, label: 'Optional photo: nutrition benefits card' }
+          - { name: benefits_reason_image, type: image, label: 'Optional photo: explanations benefits card' }
+          - { name: closing_background_image, type: image, label: 'Optional photo: final dark banner' }
+          - { name: show_principles, type: boolean, label: 'Show black slogan strip' }
+          - { name: show_benefits, type: boolean, label: 'Show benefits cards' }
+          - { name: show_sample, type: boolean, label: 'Show example profiles' }
+          - { name: show_steps, type: boolean, label: 'Show how it works' }
+          - { name: show_price, type: boolean, label: 'Show price section' }
+          - { name: show_faq, type: boolean, label: 'Show FAQ questions' }
+          - { name: show_closing, type: boolean, label: 'Show final dark banner' }
+          - name: section_order
+            type: select
+            list: true
+            label: 'Homepage sections: drag these rows to reorder'
+            description: 'Keep all eight entries once each. Hero is the top headline; FAQ is the questions section.'
+            options:
+              values:
+                - { name: hero, label: 'Top headline and big picture' }
+                - { name: principles, label: 'Black slogan strip' }
+                - { name: benefits, label: 'Benefits cards' }
+                - { name: sample, label: 'Example profiles' }
+                - { name: steps, label: 'How it works' }
+                - { name: price, label: 'Price section' }
+                - { name: faq, label: 'FAQs' }
+                - { name: closing, label: 'Final dark banner' }
+
 settings:
   content:
     merge: true

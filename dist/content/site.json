@@ -28,5 +28,33 @@
   "faq_personalisation_question": "How is the plan personalised?",
   "faq_personalisation_answer": "Our plan builder uses prepared content and selection rules. It considers your goal, experience, time, equipment and food preferences together, and explains what each choice changes. It does not need an AI service to write a new answer. The current content is a draft for review.",
   "closing_headline": "MAKE IT YOURS.",
-  "footer_tagline": "Workouts. Nutrition. Your starting point."
+  "footer_tagline": "Workouts. Nutrition. Your starting point.",
+  "design": {
+    "hero_layout": "standard",
+    "hero_text_alignment": "left",
+    "hero_image_focus": "center",
+    "hero_image_height": "standard",
+    "section_spacing": "standard",
+    "show_principles": true,
+    "show_benefits": true,
+    "show_sample": true,
+    "show_steps": true,
+    "show_price": true,
+    "show_faq": true,
+    "show_closing": true,
+    "section_order": [
+      "hero",
+      "principles",
+      "benefits",
+      "sample",
+      "steps",
+      "price",
+      "faq",
+      "closing"
+    ],
+    "benefits_training_image": "",
+    "benefits_food_image": "",
+    "benefits_reason_image": "",
+    "closing_background_image": ""
+  }
 }

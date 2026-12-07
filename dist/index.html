@@ -9,8 +9,10 @@
   <title>Lean is Law | Fitness on your terms</title>
   <link rel="icon" href="assets/brand-mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
+  <link rel="stylesheet" href="visual-controls.css">
   <script src="site.js" defer></script>
   <script src="content-editor.js" defer></script>
+  <script src="visual-controls.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -24,7 +26,7 @@
     </nav>
   </header>
   <main id="main">
-    <section class="hero wrap" aria-labelledby="hero-title">
+    <section data-layout-section="hero" class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
         <p class="eyebrow"><span class="short-line" aria-hidden="true"></span> <span data-edit="hero_eyebrow">YOUR STARTING POINT, REDEFINED</span></p>
         <h1 id="hero-title"><span class="hero-plain" data-edit="hero_line_1">FITNESS.</span><br><span class="hero-plain" data-edit="hero_line_2">ON YOUR</span><br><span class="hero-accent" data-edit="hero_line_3">TERMS.</span></h1>
@@ -41,8 +43,8 @@
         </a>
       </div>
     </section>
-    <div class="principles-strip" aria-label="Our approach"><span>YOUR GOAL.</span><span>YOUR ROUTINE.</span><span>YOUR STARTING POINT.</span><span class="outline-text">LEAN IS LAW.</span></div>
-    <section class="section wrap" id="the-plan" aria-labelledby="plan-title">
+    <div data-layout-section="principles" class="principles-strip" aria-label="Our approach"><span>YOUR GOAL.</span><span>YOUR ROUTINE.</span><span>YOUR STARTING POINT.</span><span class="outline-text">LEAN IS LAW.</span></div>
+    <section data-layout-section="benefits" class="section wrap" id="the-plan" aria-labelledby="plan-title">
       <div class="section-heading"><div><p class="eyebrow red">THE PLAN</p><h2 id="plan-title"><span data-edit="plan_title_1">Less guesswork.</span><br><span data-edit="plan_title_2">More direction.</span></h2></div><p data-edit="plan_description">Training and food belong in the same conversation. We’re bringing them together in one clear plan, shaped by your answers.</p></div>
       <div class="feature-grid">
         <article class="feature"><div class="feature-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M5 15v10M10 10v20M30 10v20M35 15v10M10 20h20" fill="none" stroke="currentColor" stroke-width="3"/></svg></div><h3 data-edit="training_heading">Training that fits.</h3><p data-edit="training_description">Your starting level, equipment and available time shape the training outline.</p><span class="feature-foot">HOME OR GYM · YOUR SCHEDULE</span></article>
@@ -50,7 +52,7 @@
         <article class="feature"><div class="feature-symbol" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M10 6h20v28H10zM15 14h10M15 20h10M15 26h6" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></div><h3 data-edit="reason_heading">A reason behind it.</h3><p data-edit="reason_description">Understand how your answers affect the plan and what to focus on first.</p><span class="feature-foot">CLEAR STEPS · PLAIN LANGUAGE</span></article>
       </div>
     </section>
-    <section class="profile-section" aria-labelledby="profile-title">
+    <section data-layout-section="sample" class="profile-section" aria-labelledby="profile-title">
       <div class="wrap profile-layout">
         <div class="profile-copy"><p class="eyebrow">THE DETAILS MATTER</p><h2 id="profile-title">Different lives.<br>Different starting points.</h2><p>Choose a fictional profile to see how time, equipment and food preferences change the outline.</p>
           <div class="profile-picker" aria-label="Choose an example profile">
@@ -69,15 +71,15 @@
         </div>
       </div>
     </section>
-    <section class="section wrap" id="how-it-works" aria-labelledby="how-title">
+    <section data-layout-section="steps" class="section wrap" id="how-it-works" aria-labelledby="how-title">
       <div class="section-heading"><div><p class="eyebrow red">HOW IT WILL WORK</p><h2 id="how-title">A clear path<br>from you to your plan.</h2></div><p>One purchase will include one plan for one person. You’ll check your answers before they’re used.</p></div>
       <ol class="steps"><li><span class="step-number">1</span><h3>Tell us about you.</h3><p>Choose your goal, routine, equipment and food preferences. Enter measurements as exact numbers.</p></li><li><span class="step-number">2</span><h3>Check the details.</h3><p>Review your profile and make corrections before confirming the answers for your purchase.</p></li><li><span class="step-number">3</span><h3>Get your direction.</h3><p>Receive the completed plan and return to that same saved plan when you need it.</p></li></ol>
     </section>
-    <section class="offer wrap" aria-labelledby="offer-title">
+    <section data-layout-section="price" class="offer wrap" aria-labelledby="offer-title">
       <div class="offer-copy"><p class="eyebrow">KEEP YOUR FIRST STEP SIMPLE</p><h2 id="offer-title"><span data-edit="offer_title_1">One person.</span><br><span data-edit="offer_title_2">One focused plan.</span></h2><p data-edit="offer_description">A practical starting point for your training and food choices, with the reasons behind the recommendations.</p></div>
       <div class="offer-details"><span class="price-label">PROPOSED LAUNCH PRICE</span><div class="price"><b class="price-amount" data-edit="price_rupees">₹99</b><span>/ one plan</span></div><ul><li>Workout and nutrition guidance together</li><li>Answers reviewed before confirmation</li><li>Access to the same completed plan</li></ul><a class="button white-button" href="start.html">Try the questionnaire</a><p class="offer-note">Pre-launch preview. No payment is collected here.</p></div>
     </section>
-    <section class="section wrap faq-section" id="questions" aria-labelledby="faq-title">
+    <section data-layout-section="faq" class="section wrap faq-section" id="questions" aria-labelledby="faq-title">
       <div><p class="eyebrow red">A FEW GOOD QUESTIONS</p><h2 id="faq-title">Before you<br> get started.</h2></div>
       <div class="faq-list">
         <details><summary data-edit="faq_subscription_question">Is this a monthly subscription?</summary><p data-edit="faq_subscription_answer">The planned product is a one-time purchase for one personalised plan. It does not include ongoing coaching or unlimited new plans. Checkout is not open in this preview.</p></details>
@@ -88,7 +90,7 @@
         <details><summary>Should I enter my real health information?</summary><p>Please use made-up details while exploring this preview. Questionnaire answers remain in the current page and are cleared when you refresh the questionnaire. They are not sent to an AI service or stored in a customer account.</p></details>
       </div>
     </section>
-    <section class="closing"><div class="wrap closing-inner"><div><p class="eyebrow">YOUR ROUTINE STARTS WITH YOU</p><h2 data-edit="closing_headline">MAKE IT YOURS.</h2></div><a class="button white-button" href="start.html">Build my profile</a></div></section>
+    <section data-layout-section="closing" class="closing"><div class="wrap closing-inner"><div><p class="eyebrow">YOUR ROUTINE STARTS WITH YOU</p><h2 data-edit="closing_headline">MAKE IT YOURS.</h2></div><a class="button white-button" href="start.html">Build my profile</a></div></section>
   </main>
   <footer class="footer wrap"><div><a class="brand" href="index.html"><span class="brand-symbol" aria-hidden="true">LL</span><span>LEAN IS LAW<span class="red">.</span></span></a><p data-edit="footer_tagline">Workouts. Nutrition. Your starting point.</p></div><nav aria-label="Footer"><a href="sample-plan.html">Sample plan</a><a href="start.html">Questionnaire</a><a href="about-preview.html">About this preview</a></nav><p class="copyright">© <span data-year>2026</span> Lean is Law.</p></footer>
 </body>

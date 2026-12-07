@@ -84,3 +84,20 @@ https://pagescms.org/docs/quick-start/
 - If the GitHub/Cloudflare/Pages CMS integrations are not yet connected, edits
   will not automatically appear at the existing URL. Don't delete your existing
   live Worker until the new deployment works.
+
+## NEW - Design controls (no code needed)
+
+1. Open https://app.pagescms.org/ and choose the `lean-is-law-site` project on branch `main`.
+2. Open **Lean is Law - Homepage & settings**.
+3. Scroll to **Design controls: photos, layout and sections** and expand it.
+4. Choose a layout for the first section (photo right, photo left, wider photo or wider heading).
+5. To replace the existing large gym picture, use **Large gym photo** higher up in the same form.
+6. For extra pictures, use the three optional benefit-card photos or optional photo for the final dark banner. Leave them empty to keep the current appearance.
+7. To hide a section, turn its **Show** switch off.
+8. To move sections, drag the rows in **Homepage sections: drag these rows to reorder**, keeping each of the eight choices once.
+9. Click **Save**. GitHub records the change, then Cloudflare deploys it. Refresh the public website after the deployment finishes.
+
+**This is not a free-form Wix editor.** It offers safe choices for the homepage, and the questionnaire, plan engine, and future payment security remain separate. The homepage's original design remains the default.
+
+If your editor does not show the new design controls after the update, reload Pages CMS and reopen the item. Never paste a Razorpay secret, password or customer medical information into CMS.
+
