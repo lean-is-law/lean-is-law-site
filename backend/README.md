@@ -1,0 +1,60 @@
+# Lean is Law - One-purchase-one-plan backend (STAGING ONLY)
+
+The working website is unchanged. This folder is a **disabled, separate experiment** and nothing here is served from the live `leanislaw` Worker.
+
+## What the code does
+
+- The server, not the browser or Pages CMS, sets the price to **Rs. 99 / 9,900 paise**.
+- Server checks whether the questionnaire can currently be handled before it creates a Razorpay order. The database stores only a one-way hash of the approved profile until the purchase is confirmed.
+- Cloudflare Turnstile is required before creating payment orders.
+- Razorpay's response signature is checked with HMAC-SHA256 using the order ID from our own database.
+- A separate Razorpay API lookup confirms **captured** status, matching order ID, INR currency, exact amount and no reported refund.
+- Only then is a 256-bit access token issued; only its SHA-256 hash is stored.
+- The same approved answers can finalise exactly one stored plan per order. The SQL schema uses `final_plans.order_id` as the primary key, and an atomic first-wins insert.
+- A paid buyer can retrieve the **same saved** plan. They cannot alter one answer and generate another plan using that purchase.
+- Nothing requires a paid AI or a PDF-generation API.
+
+## Deliberate launch barriers
+
+The independent staging configuration `backend/wrangler.staging.example.jsonc` has both
+`PAYMENTS_ENABLED=false` and `CONTENT_REVIEW_APPROVED=false`.
+Never set these to true for a real customer yet.
+
+The existing root `wrangler.jsonc` has **not been changed**. GitHub-to-Cloudflare deployments continue using only your existing static website, so this code cannot charge a user.
+
+## Before any real deployment
+
+1. Have a qualified exercise professional and registered dietitian review **all** exercise sets/reps, adaptations, nutrition content, suitability and exclusions. The current plan content is still unreviewed.
+2. Create a separate **test-mode** Razorpay account/key pair. Never commit API keys or secrets to GitHub, Pages CMS or browser code.
+3. Create a Cloudflare D1 database, then apply `backend/migrations/0001_orders.sql`.
+4. Replace the dummy D1 ID in the **staging** Wrangler configuration, without touching the live deployment. Configure a Turnstile widget and hostname.
+5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `TURNSTILE_SECRET` as encrypted Worker secrets in Cloudflare, **not in code**.
+6. Complete payment capture/refund and dispute webhook processing, fraud-rate limits, privacy consent, retention/deletion policy, error recovery, and test payment flows before accepting real money.
+7. Integrate the website's frontend checkout securely so a customer can pay for a server-approved profile and store the temporary entitlement token. Keep protected plan downloads behind the entitlement.
+8. Re-evaluate pricing and Razorpay fees; any Pages CMS price is display-only, the backend currently always charges Rs.99.
+
+## Local tests
+
+Run `node backend/tests/payment-staging.test.mjs` with Node 22+.
+The tests mock the Razorpay APIs, Turnstile and D1, so they do not process payments or create accounts.
+
+**The current demo questionnaire and PDF are publicly accessible for testing.**
+They are NOT a protected paid product. Disable ungated final plan generation and
+public production downloads before switching payments on.
+
+## Endpoints, once intentionally activated in a staging Worker
+
+- `POST /api/orders` - server checks answers, Turnstile and amount; creates provider order
+- `POST /api/orders/verify` - verifies Razorpay checkout signature AND captured payment; issues token
+- `POST /api/plans/finalize` - verifies token, prevents changing the approved answers, saves first plan
+- `GET /api/plans/me` - retrieves exactly the saved plan for an authenticated token
+
+## Data safety notes
+
+The database stores a profile digest until payment and, after finalization, a reduced plan record. Height and weight are not stored in that reduced record. This still involves personal fitness information. Obtain consent, handle user deletion requests and design a secure recovery flow before collecting real submissions. Plan access tokens are secrets and must not be placed in public URLs, analytics events, or local storage without evaluating the risk.
+
+References:
+- Razorpay: https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/
+- Razorpay security checklist: https://razorpay.com/security/checklist
+- Cloudflare D1: https://developers.cloudflare.com/d1/get-started/
+- Cloudflare static assets + backend: https://developers.cloudflare.com/workers/static-assets/binding/
