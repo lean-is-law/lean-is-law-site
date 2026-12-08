@@ -106,7 +106,7 @@
     }
     const p=model.profile || {};
     const summary='<section class="v1-facts" aria-label="Your chosen plan settings">'+
-      '<span><strong>Goal:</strong> '+escape((model.legacy&&model.legacy.facts && model.legacy.facts[0]&&model.legacy.labels)?'':'')+escape(p.goal)+'</span>'+
+      '<span><strong>Goal:</strong> '+escape(p.goal)+'</span>'+
       '<span><strong>Equipment:</strong> '+escape(p.equipment)+'</span>'+
       '<span><strong>Experience:</strong> '+escape(p.experience)+'</span>'+
       '<span><strong>Available:</strong> '+escape(p.days)+' days × '+escape(p.minutes)+' minutes</span>'+
