@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {createApp} from '../worker.mjs';
+import {
+  AMOUNT_PAISE,checkoutSignature,sha256Hex,randomAccessToken,
+  capturedPaymentMatches,isReadyForPaidOrder
+} from '../payment-core.mjs';
+const require=createRequire(import.meta.url);
+const personalizer=require('../../dist/personalization-v1.js');
+const details=require('../../dist/plan-details.js');
+
+const person={
+  age:'27',limitations:'none',goal:'muscle',height:'172',weight:'70',
+  experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',
+  activity:'mixed',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',
+  prep:'20',budget:'200',obstacle:'consistency'
+};
+const build=answers=>{
+  const model=details.enrich(personalizer.build(answers));
+  return isReadyForPaidOrder(model)?model:null;
+};
+class FakeDB{
+  orders=new Map();
+  plans=new Map();
+  prepare(sql){
+    const db=this;
+    return {bind(...a){
+      return {
+        async first(){
+          if(sql.includes('FROM paid_orders WHERE token_hash=?'))
+            return [...db.orders.values()].find(x=>x.token_hash===a[0])||null;
+          if(sql.includes('FROM paid_orders WHERE order_id=?'))
+            return db.orders.get(a[0])||null;
+          if(sql.includes('FROM final_plans WHERE order_id=?'))
+            return db.plans.has(a[0])?{model_json:db.plans.get(a[0])}:null;
+          throw Error('Unknown SQL read: '+sql);
+        },
+        async run(){
+          if(sql.startsWith('INSERT INTO paid_orders')){
+            assert.equal(a[2],9900);
+            assert(!db.orders.has(a[0]));
+            db.orders.set(a[0],{
+              order_id:a[0],receipt:a[1],amount_paise:a[2],currency:a[3],
+              profile_digest:a[4],created_at:a[5],payment_id:null,
+              paid_at:null,token_hash:null,revoked_at:null
+            });
+            return {meta:{changes:1}};
+          }
+          if(sql.startsWith('UPDATE paid_orders')){
+            const row=db.orders.get(a[3]);
+            if(!row||row.revoked_at||(row.payment_id && row.payment_id!==a[4]))
+              return {meta:{changes:0}};
+            Object.assign(row,{payment_id:a[0],paid_at:a[1],token_hash:a[2]});
+            return {meta:{changes:1}};
+          }
+          if(sql.startsWith('INSERT INTO final_plans')){
+            const row=db.orders.get(a[2]);
+            if(row?.paid_at&&!row.revoked_at&&row.token_hash===a[3]&&!db.plans.has(a[2])){
+              db.plans.set(a[2],a[0]);return {meta:{changes:1}};
+            }
+            return {meta:{changes:0}};
+          }
+          throw Error('Unknown SQL write: '+sql);
+        }
+      };
+    }};
+  }
+}
+const state={paymentCaptured:false,currency:'INR',amount:AMOUNT_PAISE};
+let latestOrder='';
+const paymentId='pay_test12345678901234';
+const providerFetch=async (url,options={})=>{
+  if(url.includes('turnstile/v0/siteverify'))
+    return Response.json({success:true,hostname:'staging.example'});
+  if(url.endsWith('/orders')){
+    const body=JSON.parse(options.body);
+    assert.equal(body.amount,AMOUNT_PAISE);
+    assert.equal(body.currency,'INR');
+    latestOrder='order_test12345678901234';
+    return Response.json({id:latestOrder,receipt:body.receipt,
+      amount:body.amount,currency:body.currency});
+  }
+  if(url.includes('/payments/'))
+    return Response.json({
+      id:paymentId,order_id:latestOrder,status:state.paymentCaptured?'captured':'authorized',
+      captured:state.paymentCaptured,amount:state.amount,currency:state.currency,amount_refunded:0
+    });
+  throw Error('Unexpected provider request '+url);
+};
+const env={
+  DB:new FakeDB(),RAZORPAY_KEY_ID:'rzp_test_mock',
+  RAZORPAY_KEY_SECRET:'mock-secret-not-real',
+  TURNSTILE_SECRET:'mock-captcha-not-real',
+  PAYMENTS_ENABLED:'true',CONTENT_REVIEW_APPROVED:'true',
+  ASSETS:{fetch:async()=>new Response('Unchanged website')}
+};
+const app=createApp({fetcher:providerFetch,cryptoAPI:webcrypto,build,clock:()=>1000});
+function make(method,path,body,token=null){
+  const headers={'origin':'https://staging.example'};
+  if(body)headers['content-type']='application/json';
+  if(token)headers.authorization='Bearer '+token;
+  return new Request('https://staging.example'+path,{
+    method,headers,body:body?JSON.stringify(body):undefined
+  });
+}
+const send=async(method,path,body,token,environment=env)=>{
+  const response=await app.fetch(make(method,path,body,token),environment);
+  return {status:response.status,...(await response.json())};
+};
+
+const disabled=await send('POST','/api/orders',
+  {answers:person,turnstileToken:'some-valid-test-token'},
+  null,{...env,PAYMENTS_ENABLED:'false'});
+assert.equal(disabled.status,503);
+assert.equal(env.DB.orders.size,0);
+const ineligible=await send('POST','/api/orders',
+  {answers:{...person,age:'16',goal:'active'},turnstileToken:'some-valid-test-token'});
+assert.equal(ineligible.status,422);
+assert.equal(env.DB.orders.size,0);
+const order=await send('POST','/api/orders',
+  {answers:person,turnstileToken:'some-valid-test-token',amount:1});
+assert.equal(order.status,201);
+assert.equal(order.amount,9900);
+assert.equal(env.DB.orders.size,1);
+assert.equal(env.DB.orders.get(order.order_id).profile_digest,
+  await sha256Hex(JSON.stringify(build(person).profile),webcrypto));
+
+const signature=await checkoutSignature(order.order_id,paymentId,env.RAZORPAY_KEY_SECRET,webcrypto);
+let payment=await send('POST','/api/orders/verify',{
+  razorpay_order_id:order.order_id,razorpay_payment_id:paymentId,razorpay_signature:'0'.repeat(64)
+});
+assert.equal(payment.status,403);
+state.paymentCaptured=false;
+payment=await send('POST','/api/orders/verify',{
+  razorpay_order_id:order.order_id,razorpay_payment_id:paymentId,razorpay_signature:signature
+});
+assert.equal(payment.status,409);
+state.paymentCaptured=true;
+state.amount=100;
+payment=await send('POST','/api/orders/verify',{
+  razorpay_order_id:order.order_id,razorpay_payment_id:paymentId,razorpay_signature:signature
+});
+assert.equal(payment.status,409);
+state.amount=AMOUNT_PAISE;
+state.currency='USD';
+payment=await send('POST','/api/orders/verify',{
+  razorpay_order_id:order.order_id,razorpay_payment_id:paymentId,razorpay_signature:signature
+});
+assert.equal(payment.status,409);
+state.currency='INR';
+payment=await send('POST','/api/orders/verify',{
+  razorpay_order_id:order.order_id,razorpay_payment_id:paymentId,razorpay_signature:signature
+});
+assert.equal(payment.status,200);
+const token=payment.access_token;
+assert.match(token,/^[a-f0-9]{64}$/);
+assert.notEqual(env.DB.orders.get(order.order_id).token_hash,token);
+assert.equal(await send('POST','/api/plans/finalize',{answers:person}).then(r=>r.status),401);
+assert.equal(await send('POST','/api/plans/finalize',
+  {answers:{...person,diet:'vegan'}},token).then(r=>r.status),409);
+assert.equal(env.DB.plans.size,0);
+const first=await send('POST','/api/plans/finalize',{answers:person},token);
+assert.equal(first.status,200);
+assert.equal(first.plan.workout.schedule.length,4);
+assert.equal(env.DB.plans.size,1);
+assert(!JSON.stringify(first.plan).includes('"legacy"'));
+assert(!JSON.stringify(first.plan).includes('"height"'));
+assert(!JSON.stringify(first.plan).includes('"weight"'));
+const replay=await send('POST','/api/plans/finalize',
+  {answers:{...person,diet:'vegan'}},token);
+assert.equal(replay.status,200);
+assert.equal(replay.already_finalized,true);
+assert.deepEqual(replay.plan,first.plan);
+assert.equal(env.DB.plans.size,1);
+const retrieve=await send('GET','/api/plans/me',null,token);
+assert.equal(retrieve.status,200);
+assert.deepEqual(retrieve.plan,first.plan);
+assert.equal(await send('GET','/api/plans/me').then(r=>r.status),401);
+assert.equal(capturedPaymentMatches({id:paymentId,order_id:order.order_id,
+  amount:9900,currency:'INR',captured:true,status:'captured',amount_refunded:100},order.order_id),false);
+console.log('PASS: server-set price, refused unsafe profiles, fake payment, wrong amount/currency, altered answers, duplicate finalization, authenticated re-download.');
