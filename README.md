@@ -59,3 +59,44 @@ finished personalized health service.
 
 Regression tests: `node tests/personalization.test.js` and
 `node tests/questionnaire-output-v1.test.js`.
+
+## Direct branded PDF prototype (draft only)
+
+The real ten-step questionnaire now enriches the rule-based outline with:
+- equipment-specific exercise setup and technique notes, plus easier variations;
+- a four-week practice outline (not a prescribed exercise progression);
+- shopping staples, cooking-time notes, food variety, safety and budget caveats;
+- a one-click **Download draft PDF** button for the supported adult, no-known-allergies preview cases.
+
+The PDF is created entirely in the browser by our own `dist/plan-pdf.js`.
+It does **not** call ChatGPT, an AI API, a PDF API, a CDN or a server.
+It uses embedded standard PDF Helvetica/Helvetica-Bold references and no paid
+font resources. The generated PDF is selectable text, and output file name is
+`lean-is-law-plan-preview.pdf`. The user can still print the page as before.
+
+Technical files:
+- `dist/plan-details.js` provides reviewed-later training and food notes.
+- `dist/plan-pdf.js` builds the actual PDF locally.
+- `dist/plan-output-v1.js` shows the expanded content and download control.
+- `tests/pdf-preview.test.js` checks PDF integrity, 1-6 days and safety gates.
+- `tests/questionnaire-output-v1.test.js` tests questionnaire integration.
+
+**Deliberately not enabled for restricted profiles:** when any injury/activity
+limitation is flagged, age is outside 18-64, allergies or food exclusions are
+reported, or equipment needs individual review, automatic complete-plan PDF
+downloads are disabled. The page explains what must be checked first.
+No automatic plan is provided for the restricted full-profile cases.
+
+This is not a validated professional health service. A qualified exercise
+professional and registered dietitian must assess the exercise choices,
+session workload, progression, dietary adequacy and suitability before sales.
+The PDF does not invent daily calories, protein grams or portion sizes from
+the current questionnaire. One-price-one-plan protection, paid Razorpay
+verification, private order records and checkout are still not implemented.
+The demo is not a commercial-ready deliverable.
+
+Reference: WHO adult activity guidance
+(https://www.who.int/europe/news-room/fact-sheets/item/physical-activity)
+and ICMR-NIN dietary guidance
+(https://www.nin.res.in/dietaryguidelines/). These are educational
+references, not endorsements or professional reviews of our plan content.

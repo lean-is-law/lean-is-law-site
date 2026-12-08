@@ -65,3 +65,37 @@
   .plan-container .v1-food-grid{break-before:page}
   .plan-container .v1-actions,.plan-container .v1-print-note{display:none!important}
 }
+
+
+/* More detailed draft workout/food guidance and direct-PDF controls */
+.plan-container .v1-technique {
+  display:block;margin:6px 0 2px;color:#4d4245;font-size:12px;line-height:1.6;
+}
+.plan-container .v1-technique strong{color:#b72a3c}
+.plan-container .v1-progression{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+  gap:12px;margin-top:14px
+}
+.plan-container .v1-progression>div{
+  border:1px solid #e6d9dd;background:#fcfafb;border-radius:7px;padding:15px
+}
+.plan-container .v1-progression strong{color:#b52b40;font-size:13px;line-height:1.5}
+.plan-container .v1-progression p{font-size:12px;line-height:1.6;margin:7px 0 0}
+.plan-container .v1-food-tips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.plan-container .v1-food-tips>div{padding:13px 14px;border-radius:6px;background:#f8f5f6}
+.plan-container .v1-food-tips dt{text-transform:uppercase;letter-spacing:.7px;font-size:10px;font-weight:800;color:#b52b40}
+.plan-container .v1-food-tips dd{margin:6px 0 0;font-size:12px;line-height:1.6}
+.plan-container .v1-actions [data-v1-download]{
+  background:var(--red,#d92535);border-color:var(--red,#d92535);
+  color:white;padding:14px 22px;font-weight:800
+}
+.plan-container .v1-actions [data-v1-download]:hover{background:#a21c2e}
+@media(max-width:650px){
+  .plan-container .v1-food-tips{grid-template-columns:1fr}
+}
+@media print{
+  .plan-container .v1-progression>div,.plan-container .v1-food-tips>div{
+    background:#fff!important;color:#111;break-inside:avoid
+  }
+  .plan-container .v1-food-tips{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

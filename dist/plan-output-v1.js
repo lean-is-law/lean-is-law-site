@@ -8,6 +8,8 @@
   const escape = value => String(value == null ? '' : value).replace(/[&<>"']/g,
     c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+  const models = new WeakMap();
+
   const article = (heading,body) =>
     '<section class="v1-restriction"><h3>'+escape(heading)+'</h3><p>'+escape(body)+'</p></section>';
 
@@ -42,6 +44,8 @@
                '<li><strong>'+escape(exercise.name)+'</strong>'+
                '<span>'+escape(exercise.sets)+' sets · '+escape(exercise.repetitions)+
                ' · '+escape(exercise.restSeconds)+' sec between sets</span>'+
+               (exercise.technique?'<small class="v1-technique"><strong>How:</strong> '+escape(exercise.technique)+'</small>':'')+
+               (exercise.easier?'<small class="v1-technique"><strong>Easier:</strong> '+escape(exercise.easier)+'</small>':'')+
                (exercise.note?'<small>'+escape(exercise.note)+'</small>':'')+'</li>'
              ).join('')+'</ol>')+'</article>';
       }).join('')+'</div></section>';
@@ -67,6 +71,39 @@
       ).join('')+'</div></section>';
   }
 
+  function supportingMarkup(model) {
+    const details=model.details||{};
+    const training=details.exerciseGuidance;
+    const food=details.foodGuidance;
+    let html='';
+    if(training){
+      html+='<section class="v1-part" aria-labelledby="v1-progression">'+
+        '<p class="v1-kicker">TECHNIQUE AND PROGRESSION</p>'+
+        '<h3 id="v1-progression">How to approach the workouts</h3>'+
+        '<p>'+escape(training.warmup)+'</p>'+
+        '<p>'+escape(training.startingLevel)+'</p>'+
+        '<p>'+escape(training.effort)+'</p>'+
+        '<p class="v1-subtle">'+escape(training.progress)+'</p>'+
+        '<h4>Four-week practice outline</h4>'+
+        '<div class="v1-progression">'+(details.weeks||[]).map(week=>
+          '<div><strong>'+escape(week.title)+'</strong>'+
+          '<p>'+escape(week.action)+'</p></div>').join('')+'</div></section>';
+    }
+    if(food){
+      html+='<section class="v1-part" aria-labelledby="v1-foodguide">'+
+        '<p class="v1-kicker">FOOD PRACTICALS</p>'+
+        '<h3 id="v1-foodguide">Shopping, preparation and food choices</h3>'+
+        '<dl class="v1-food-tips">'+
+        [['Variety',food.variety],['Protein foods',food.protein],
+          ['Shopping basics',food.staples],['Possible swaps',food.swaps],
+          ['Preparation',food.prep],['Budget assumptions',food.budget],
+          ['Your goal',food.goal],['Food safety',food.foodSafety]]
+        .map(([key,value])=>'<div><dt>'+escape(key)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+
+        '</dl><p class="v1-subtle">'+escape(food.warning)+'</p></section>';
+    }
+    return html;
+  }
+
   function habitsMarkup(model) {
     const habit=model.habit;
     if (!habit) return '';
@@ -85,10 +122,14 @@
       '<div class="v1-caution"><strong>Development preview — not the paid product.</strong> '+
       'Exercises, technique, progression, meal portions, nutritional adequacy and suitability need expert review. '+
       'Your answers are held only on this page, not saved to an account.</div>';
+    const canPDF=!!(window.LeanPlanPDF && window.LeanPlanPDF.eligible(model));
     const actions='<div class="v1-actions">'+
-      '<button type="button" class="button dark-button" data-v1-print>Print / Save preview as PDF</button>'+
+      (canPDF?'<button type="button" class="button dark-button" data-v1-download>Download draft PDF</button>':'')+
+      '<button type="button" class="button outline-button" data-v1-print>Print preview</button>'+
       '<button type="button" class="button outline-button" id="back-to-profile">Back to my answers</button>'+
-      '</div><p class="v1-subtle v1-print-note">To create a PDF, choose “Save as PDF” in your browser’s print window. Automatic purchased-plan PDF downloads are not built yet.</p>';
+      '</div><p class="v1-subtle v1-print-note">'+
+      (canPDF?'The PDF is created on your own device with no AI service, subscription or external PDF server. This is a draft, not a paid plan.':'A full PDF is withheld until all safety and food-review questions can be resolved. You can still print the review message.')+
+      '</p><p class="v1-subtle v1-print-note" data-v1-download-status role="status" aria-live="polite"></p>';
     if (model.status==='invalid') {
       return root+article('Please check the answers',
         'Some required profile answers are invalid. Return to the questionnaire and correct them.')+
@@ -112,7 +153,7 @@
       '<span><strong>Available:</strong> '+escape(p.days)+' days × '+escape(p.minutes)+' minutes</span>'+
       '<span><strong>Diet:</strong> '+escape(p.diet)+'</span>'+
       '</section>';
-    return root+summary+workoutMarkup(model)+foodMarkup(model)+habitsMarkup(model)+
+    return root+summary+workoutMarkup(model)+foodMarkup(model)+supportingMarkup(model)+habitsMarkup(model)+
       '<section class="v1-part v1-boundary"><h3>Before this can be sold</h3>'+
       '<p>This prototype does not interpret health conditions, recommend calorie targets or meal portions, confirm food prices, or enforce paid single-use access. '+
       'Height and weight are recorded but not used to invent nutrition calculations. It requires independent exercise and dietetic review before customer launch.</p></section>'+
@@ -126,12 +167,26 @@
       container.innerHTML=article('Preview temporarily unavailable','Please refresh the page and try again.');
       return;
     }
-    const model=engine.build(profile);
+    const draft=engine.build(profile);
+    const model=window.LeanPlanDetails && typeof window.LeanPlanDetails.enrich==='function'
+      ? window.LeanPlanDetails.enrich(draft) : draft;
+    models.set(container,model);
     container.innerHTML=markup(model);
     if (!container.dataset.planV1Bound) {
       container.dataset.planV1Bound='true';
       container.addEventListener('click',event=>{
-        if(event.target.closest('[data-v1-print]')) window.print();
+        if(event.target.closest('[data-v1-print]')) { window.print(); return; }
+        if(event.target.closest('[data-v1-download]')){
+          const latest=models.get(container);
+          const message=container.querySelector('[data-v1-download-status]');
+          try {
+            if(!window.LeanPlanPDF)throw Error('PDF generator unavailable. Please refresh the page.');
+            window.LeanPlanPDF.download(latest);
+            if(message)message.textContent='Your draft PDF has been created.';
+          } catch(error){
+            if(message)message.textContent='PDF download unavailable: '+error.message;
+          }
+        }
       });
     }
   }
