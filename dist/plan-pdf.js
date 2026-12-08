@@ -1,0 +1,275 @@
+'use strict';
+/* No-CDN A4 PDF writer. English-text preview; never issues clinical or dietary clearance. */
+(function(root,make){
+  const api=make();
+  if(typeof module==='object'&&module.exports) module.exports=api;
+  else root.LeanPlanPDF=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(){
+  'use strict';
+  const W=595.28,H=841.89,M=45,END=785;
+  const black=[31,29,30],red=[207,43,63],gray=[100,94,96],pale=[245,240,241],white=[255,255,255],line=[224,218,220];
+  const clean=value=>String(value==null?'':value)
+    .replace(/\u20b9/g,'Rs. ').replace(/[–—−]/g,'-')
+    .replace(/[\u2018\u2019]/g,"'").replace(/[\u201c\u201d]/g,'"')
+    .replace(/\u00d7/g,'x').replace(/\u2022/g,'-').replace(/\u00a0/g,' ')
+    .normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x20-\x7e]/g,'?');
+  const esc=value=>clean(value).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+  const n=value=>Number(value).toFixed(2);
+  const rgb=color=>color.map(x=>(x/255).toFixed(3)).join(' ');
+  const measure=(text,size)=>{
+    let units=0;
+    for(const c of clean(text)){
+      if(c===' ')units+=.29;
+      else if("il.,:;!|'".includes(c))units+=.26;
+      else if('mwMW@#%'.includes(c))units+=.87;
+      else if(/[A-Z]/.test(c))units+=.69;
+      else if(/[0-9]/.test(c))units+=.57;
+      else units+=.56;
+    }
+    return units*size*1.05;
+  };
+  const wrap=(text,width,size)=>{
+    const words=clean(text).split(/\s+/).filter(Boolean),out=[];
+    let row='';
+    for(let word of words){
+      if(measure(word,size)>width){
+        if(row){out.push(row);row='';}
+        let partial='';
+        for(const letter of word){
+          if(partial&&measure(partial+letter,size)>width){out.push(partial);partial='';}
+          partial+=letter;
+        }
+        if(partial)out.push(partial);
+      }else if(!row||measure(row+' '+word,size)<=width){
+        row=row?row+' '+word:word;
+      }else{out.push(row);row=word;}
+    }
+    if(row)out.push(row);
+    return out.length?out:[''];
+  };
+  class Canvas{
+    constructor(){this.pages=[];this.ops=null;this.y=95;}
+    box(x,top,width,height,color){
+      this.ops.push(rgb(color)+' rg '+[x,H-top-height,width,height].map(n).join(' ')+' re f');
+    }
+    text(value,x,top,size=10,color=black,bold=false){
+      this.ops.push('BT /'+(bold?'F2':'F1')+' '+n(size)+' Tf '+rgb(color)+
+        ' rg 1 0 0 1 '+n(x)+' '+n(H-top-size)+' Tm ('+esc(value)+') Tj ET');
+    }
+    rule(top){
+      this.ops.push(rgb(line)+' RG 0.7 w '+n(M)+' '+n(H-top)+
+        ' m '+n(W-M)+' '+n(H-top)+' l S');
+    }
+    page(){
+      this.ops=[];this.pages.push(this.ops);
+      this.box(0,0,W,7,red);
+      this.text('LL',M,29,17,red,true);
+      this.text('LEAN IS LAW / PERSONAL PLAN PREVIEW',M+33,35,8.5,black,true);
+      this.rule(64);
+      this.y=86;
+    }
+    enough(height=20){
+      if(!this.ops||this.y+height>END)this.page();
+    }
+    space(height=10){this.y+=height;if(this.y>END)this.page();}
+    lines(value,{size=10,width=W-M*2,x=M,color=black,bold=false,leading=14,after=0}={}){
+      const lines=wrap(value,width,size);
+      for(const value of lines){
+        this.enough(leading+3);
+        this.text(value,x,this.y,size,color,bold);
+        this.y+=leading;
+      }
+      this.y+=after;
+    }
+    heading(value){
+      this.enough(65);
+      this.space(12);
+      this.text(value,M,this.y,18,black,true);
+      this.y+=29;this.rule(this.y);this.y+=18;
+    }
+    notice(value){
+      const data=wrap(value,W-M*2-24,9.3),height=data.length*13+20;
+      this.enough(height+16);
+      this.box(M,this.y,W-M*2,height,pale);
+      let cursor=this.y+10;
+      data.forEach(row=>{this.text(row,M+12,cursor,9.3,black);cursor+=13;});
+      this.y+=height+15;
+    }
+    title(value){
+      this.enough(38);this.text(value,M,this.y,12.2,black,true);this.y+=20;
+    }
+    info(label,value){
+      this.enough(25);
+      this.text(label.toUpperCase(),M,this.y,8.6,gray,true);
+      this.lines(value,{size:10,x:M+164,width:W-M*2-164,leading:13,after:5});
+    }
+    footer(index,total){
+      const a=[];
+      a.push(rgb(line)+' RG 0.6 w '+n(M)+' 42 m '+n(W-M)+' 42 l S');
+      a.push('BT /F1 8 Tf '+rgb(gray)+' rg 1 0 0 1 '+n(M)+' 26 Tm (NOT FOR SALE - UNREVIEWED PREVIEW) Tj ET');
+      a.push('BT /F1 8 Tf '+rgb(gray)+' rg 1 0 0 1 '+n(W-M-61)+' 26 Tm (Page '+index+' / '+total+') Tj ET');
+      return a.join('\n')+'\n';
+    }
+    bytes(){
+      if(!this.ops)this.page();
+      const streams=this.pages.map((p,i)=>p.join('\n')+'\n'+this.footer(i+1,this.pages.length));
+      const objects=['',
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids ['+streams.map((_,i)=>(6+2*i)+' 0 R').join(' ')+'] /Count '+streams.length+' >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
+      ];
+      streams.forEach((stream,i)=>{
+        const content=5+2*i, page=content+1;
+        objects[content]='<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream';
+        objects[page]='<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+n(W)+' '+n(H)+
+          '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+content+' 0 R >>';
+      });
+      let pdf='%PDF-1.4\n',offsets=[0];
+      for(let id=1;id<objects.length;id++){
+        offsets[id]=pdf.length;
+        pdf+=id+' 0 obj\n'+objects[id]+'\nendobj\n';
+      }
+      const start=pdf.length;
+      pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n';
+      for(let id=1;id<objects.length;id++)pdf+=String(offsets[id]).padStart(10,'0')+' 00000 n \n';
+      pdf+='trailer\n<< /Root 1 0 R /Size '+objects.length+' >>\nstartxref\n'+start+'\n%%EOF\n';
+      return new TextEncoder().encode(pdf);
+    }
+  }
+  function eligible(model){
+    const p=model&&model.profile;
+    return Boolean(p&&model.status==='draft'&&
+      model.workout&&model.workout.status==='example'&&
+      model.food&&model.food.status==='example'&&
+      model.details&&model.details.suitableForSale===false&&
+      p.age>=18&&p.age<65&&p.limitations==='none'&&
+      p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&p.equipment!=='other');
+  }
+  function exportDocument(model){
+    if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
+    const w=new Canvas(),p=model.profile,guide=model.details;
+    w.page();
+    w.box(M,88,W-M*2,197,black);
+    w.text('YOUR WEEK.',M+23,115,35,white,true);
+    w.text('YOUR START.',M+23,162,35,white,true);
+    w.box(M+23,230,65,4,red);
+    w.text('LEAN IS LAW / RULE-BASED DEMO',M+23,246,10,white,true);
+    w.y=315;
+    w.lines('Built around your answers',{size:22,bold:true,leading:27,after:15});
+    w.notice('Development copy only. This is not a reviewed fitness or nutrition prescription. No payment or one-use entitlement is attached.');
+    w.heading('Your starting profile');
+    [
+      ['Goal',p.goal],['Equipment',p.equipment],['Experience',p.experience],
+      ['Time available',p.days+' days x '+p.minutes+' min'],['Eating pattern',p.diet],
+      ['Food preparation',p.prep==='flexible'?'Flexible':p.prep+' min'],
+      ['Example budget',p.budget==null?'Not provided':'Rs. '+p.budget+' per day'],
+      ['Daily activity',p.activity],['Main obstacle',p.obstacle]
+    ].forEach(pair=>w.info(pair[0],String(pair[1])));
+    w.space(12);
+    w.lines('Age, height and weight are recorded but are not used here to invent medical suitability, calories or serving sizes.',{size:9.3,leading:14});
+    w.page();
+    w.heading('01 / Workout calendar');
+    w.lines(model.workout.guidance,{size:9.8,leading:14,after:15});
+    model.workout.schedule.forEach(day=>{
+      w.enough(33);
+      w.text(day.day,M,w.y,10,black,true);
+      w.text(day.title,M+134,w.y,10,day.kind==='recovery'?gray:red,true);
+      w.y+=22;w.rule(w.y);w.y+=10;
+    });
+    if(guide.exerciseGuidance){
+      w.notice(guide.exerciseGuidance.warmup);
+      w.lines(guide.exerciseGuidance.startingLevel,{size:9.7,leading:14,after:7});
+    }
+    w.heading('02 / Session-by-session instructions');
+    model.workout.schedule.forEach(day=>{
+      w.enough(85);
+      w.title(day.day.toUpperCase()+' / '+day.title);
+      if(day.kind==='recovery'){
+        w.lines(day.activityOption||'Gentle movement or full rest.',{size:9.7,leading:14,after:7});
+        w.lines('This is not another intense workout.',{size:9.2,color:gray,after:15});
+        w.rule(w.y);w.y+=13;
+        return;
+      }
+      w.lines('Focus: '+day.focus,{size:9.3,leading:14,after:4});
+      w.lines('Warm-up '+day.warmUpMinutes+' min; up to '+day.availableMinutes+
+        ' min available.',{size:9.3,color:gray,after:11});
+      day.exercises.forEach((ex,i)=>{
+        w.enough(65);
+        w.lines((i+1)+'. '+ex.name,{size:10.7,bold:true,leading:15,after:3});
+        w.lines(ex.sets+' sets x '+ex.repetitions+'; '+ex.restSeconds+
+          ' sec rest.',{size:9.4,color:red,leading:13,after:3});
+        if(ex.technique)w.lines('How: '+ex.technique,{size:9.1,leading:13,after:3});
+        if(ex.easier)w.lines('Easier option: '+ex.easier,{size:9,color:gray,leading:13,after:9});
+      });
+      w.rule(w.y);w.y+=14;
+    });
+    if(guide.exerciseGuidance){
+      w.heading('03 / Practice and progression');
+      w.notice(guide.exerciseGuidance.effort);
+      w.lines(guide.exerciseGuidance.progress,{size:9.8,leading:14,after:10});
+    }
+    if(guide.weeks&&guide.weeks.length){
+      w.heading('04 / Four-week outline');
+      guide.weeks.forEach(week=>{
+        w.enough(55);
+        w.title(week.title);
+        w.lines(week.action,{size:9.6,leading:14,after:11});
+      });
+    }
+    w.page();
+    w.heading('05 / Seven days of meal ideas');
+    w.notice('Illustrative choices only, not meal portions, calorie targets, allergy clearance or checked local prices.');
+    model.food.days.forEach(day=>{
+      w.enough(100);
+      w.title(day.day.toUpperCase());
+      [
+        ['BREAKFAST',day.breakfast],['LUNCH',day.lunch],['DINNER',day.dinner]
+      ].forEach(pair=>{
+        w.enough(24);
+        w.text(pair[0],M+5,w.y,8.4,gray,true);
+        w.lines(pair[1],{x:M+105,width:W-2*M-108,size:9.7,leading:14,after:4});
+      });
+      w.space(8);w.rule(w.y);w.y+=13;
+    });
+    if(guide.foodGuidance){
+      w.heading('06 / Food and preparation guide');
+      const d=guide.foodGuidance;
+      [
+        ['Variety',d.variety],['Protein-containing foods',d.protein],
+        ['Shopping basics',d.staples],['Possible swaps',d.swaps],
+        ['Preparation approach',d.prep],['Budget assumptions',d.budget],
+        ['Eating and your goal',d.goal],['Food safety',d.foodSafety]
+      ].forEach(pair=>{
+        w.enough(52);w.title(pair[0]);
+        w.lines(pair[1],{size:9.7,leading:14,after:10});
+      });
+      w.notice(d.warning);
+    }
+    if(model.habit){
+      w.heading('07 / Your consistency checklist');
+      w.lines(model.habit.dailyContext,{size:10,after:12});
+      model.habit.actions.forEach((value,i)=>
+        w.lines((i+1)+'. '+value,{size:9.8,leading:14,after:8}));
+    }
+    w.heading('Not yet ready for customer sales');
+    w.lines(guide.boundaries,{size:10,leading:14,after:10});
+    w.lines('The model still requires qualified trainer and dietitian review. Razorpay checkout, verified order storage and one-purchase-one-plan controls are not connected. This PDF was created locally with no paid AI service.',{size:9.7,leading:14,after:11});
+    w.lines('Rules: '+model.rulesVersion+' / Details: '+guide.version,{size:8.6,color:gray});
+    return w.bytes();
+  }
+  function download(model,filename='lean-is-law-plan-preview.pdf'){
+    const bytes=exportDocument(model);
+    if(typeof Blob==='undefined'||typeof URL==='undefined'||!URL.createObjectURL)
+      throw Error('Your browser does not support direct PDF downloads.');
+    const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    const anchor=document.createElement('a');
+    anchor.href=url;anchor.download=filename;anchor.style.display='none';
+    document.body.appendChild(anchor);
+    try{anchor.click();}finally{
+      anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }
+    return {filename,bytes:bytes.length};
+  }
+  return Object.freeze({eligible,exportDocument,download});
+});
