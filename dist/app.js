@@ -28,7 +28,8 @@ const YOUTH_GOALS = [
 const TOPICS=['About you','Your goal','Measurements','Experience','Your time','Equipment','Daily activity','Food choices','Practical needs','Review answers'];
 const SAMPLE_PROFILES={
   home:{age:'26',limitations:'none',goal:'muscle',height:'172',weight:'70',experience:'new',days:'3',minutes:'30',equipment:'dumbbells',equipmentOther:'',activity:'sitting',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:'200',obstacle:'consistency'},
-  gym:{age:'34',limitations:'none',goal:'strength',height:'180',weight:'82',experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'time'}
+  gym:{age:'34',limitations:'none',goal:'strength',height:'180',weight:'82',experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'time'},
+  six:{age:'28',limitations:'none',goal:'muscle',height:'175',weight:'75',experience:'regular',days:'6',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'consistency'}
 };
 
 const $ = id => document.getElementById(id);
@@ -154,7 +155,7 @@ function showError(error) {
 function completedMarkup() {
   return `<div class="complete-intro"><div class="completion-symbol" aria-hidden="true">✓</div><p class="complete-kicker">Your answers, together</p>${heading('Ready to build your draft.','The plan builder combines your answers using our prepared content and rules. You can explore the result or check your profile below.')}</div>`+
     `<div class="completion-note"><strong>Built from your choices.</strong><br>Experience, available time, equipment and food preferences shape the draft. It is a working example for review, not a finished paid plan.</div>`+
-    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">Build my plan draft</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print sample answers</button></div>`+
+    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">Build my personalised plan draft</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print sample answers</button></div>`+
     youthNote()+olderNote()+
     (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>The sample includes a possible health or activity limitation. It would need review before a live plan could be offered.</div>`:'')+
     reviewMarkup(false)+`<button type="button" class="clear-button" id="clear-profile">Start a new sample</button><section class="plan-container" id="inline-plan" aria-label="Personalised plan draft" hidden></section>`;
@@ -205,7 +206,11 @@ document.addEventListener('click',event=>{
   if(sample){answers={...SAMPLE_PROFILES[sample.dataset.sample]};currentStep=9;finished=false;editSnapshot=null;render(true);return;}
   const edit=event.target.closest('[data-edit]');
   if(edit){editSnapshot={...answers};currentStep=Number(edit.dataset.edit);finished=false;render(true);return;}
-  if(event.target.closest('#view-outline')){const target=$('inline-plan');target.hidden=false;window.LeanPlanPreview.render(target,answers,{mode:'profile'});document.body.classList.add('showing-outline');target.querySelector('[data-outline-heading]').focus({preventScroll:true});target.scrollIntoView({block:'start'});return;}
+  if(event.target.closest('#view-outline')){const target=$('inline-plan');target.hidden=false;if (window.LeanPlanOutputV1 && typeof window.LeanPlanOutputV1.render==='function') {
+      window.LeanPlanOutputV1.render(target,answers,{mode:'profile'});
+    } else {
+      window.LeanPlanPreview.render(target,answers,{mode:'profile'});
+    }document.body.classList.add('showing-outline');target.querySelector('[data-outline-heading]').focus({preventScroll:true});target.scrollIntoView({block:'start'});return;}
   if(event.target.closest('#back-to-profile')){document.body.classList.remove('showing-outline');$('inline-plan').hidden=true;$('question-title').focus({preventScroll:true});$('question-title').scrollIntoView({block:'start'});return;}
   if(event.target.closest('#edit-profile')){currentStep=9;finished=false;editSnapshot=null;render(true);return;}
   if(event.target.closest('#clear-profile')){answers={...EMPTY};currentStep=0;finished=false;editSnapshot=null;render(true);return;}
