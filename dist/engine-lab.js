@@ -18,11 +18,13 @@
     $('workout-note').textContent=result.workout.guidance||'No automatic workout drafted.';
     $('food-note').textContent=result.food.guidance||'No automatic food draft.';
     $('sessions').innerHTML=result.workout.schedule.map(session=>
-      '<article class="session"><span class="tag">'+esc(session.day)+'</span><h3>'+esc(session.title)+'</h3><small>'+esc(session.availableMinutes)+' min · '+esc(session.focus)+'</small>'+
-      '<p>Warm-up: '+esc(session.warmUpMinutes)+' min</p><ol>'+session.exercises.map(e=>
-      '<li><strong>'+esc(e.name)+'</strong><div><small>'+esc(e.sets)+' sets · '+esc(e.repetitions)+' · '+esc(e.restSeconds)+' sec rest</small></div>'+
-      (e.note?'<small>'+esc(e.note)+'</small>':'')+'</li>').join('')+'</ol>'+
-      (session.activityOption?'<p>'+esc(session.activityOption)+'</p>':'')+'</article>'
+      '<article class="session"><span class="tag">'+esc(session.day)+' · '+(session.kind==='recovery'?'Recovery':'Workout')+'</span><h3>'+esc(session.title)+'</h3><small>'+esc(session.availableMinutes)+' min available · '+esc(session.focus)+'</small>'+
+      (session.kind==='recovery'?
+        '<p>'+esc(session.activityOption)+'</p><p><small>'+esc(session.finish)+'</small></p>':
+        '<p>Warm-up: '+esc(session.warmUpMinutes)+' min</p><ol>'+session.exercises.map(e=>
+        '<li><strong>'+esc(e.name)+'</strong><div><small>'+esc(e.sets)+' sets · '+esc(e.repetitions)+' · '+esc(e.restSeconds)+' sec rest</small></div>'+
+        (e.note?'<small>'+esc(e.note)+'</small>':'')+'</li>').join('')+'</ol>')+
+      '</article>'
     ).join('');
     $('food-days').innerHTML=result.food.days.map(day=>
       '<article class="day"><h3>'+esc(day.day)+'</h3><dl><dt>Breakfast</dt><dd>'+esc(day.breakfast)+'</dd><dt>Lunch</dt><dd>'+esc(day.lunch)+'</dd><dt>Dinner</dt><dd>'+esc(day.dinner)+'</dd></dl></article>'
