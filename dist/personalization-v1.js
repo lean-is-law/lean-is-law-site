@@ -202,16 +202,18 @@
     if (base.food.status==='draft') {
       result.food.status='example';
       const value=a.budget!==null && a.budget<200;
+      const moreFlexible=a.budget!==null && a.budget>=300;
       const budgetTier=value?'value':'flexible';
       const quick=a.prep==='10'||a.prep==='20';
-      result.food.guidance='Illustrative meal ideas only. These are not portion prescriptions, allergy-clearance statements, calorie targets, or a guarantee of daily prices. '+(quick?'Short-prep choices may require safe batch cooking or prepared ingredients in advance. ':'')+(value?'Value-oriented staples selected, but local food costs must still be checked.':'');
+      result.food.guidance='Illustrative meal ideas only. These are not portion prescriptions, allergy-clearance statements, calorie targets, or a guarantee of daily prices. '+(quick?'Short-prep choices may require safe batch cooking or prepared ingredients in advance. ':'')+(value?'Value-oriented staples selected, but local food costs must still be checked.':moreFlexible?'Higher-flexibility examples selected; higher budgets do not require eating more.':'');
       result.food.days=safeDays.map((day,index) => {
         const menu=foodIdeas[a.diet];
         const options={};
         for (const slot of ['breakfast','lunch','dinner']) {
           const values=menu[slot][budgetTier];
           const offset=quick && a.prep==='10'?0:quick?2:a.prep==='40'?3:1;
-          options[slot]=values[(index+offset)%values.length];
+          const varietyOffset=moreFlexible?(slot==='breakfast'?1:slot==='lunch'?2:3):0;
+          options[slot]=values[(index+offset+varietyOffset)%values.length];
         }
         return {day,...options,prepNote:quick?'Use pre-prepared ingredients if cooking would exceed the available time.':'Allow time to prepare ingredients safely.'};
       });
