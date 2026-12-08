@@ -1,0 +1,67 @@
+/* Preview-only presentation for the new rule-based questionnaire result. */
+.plan-container .v1-layout {max-width:1050px;margin:auto;color:#26191c}
+.plan-container .v1-hero{background:#1b1719;color:#fff;padding:34px 36px;border-radius:6px}
+.plan-container .v1-hero h2{font-size:clamp(30px,4.5vw,47px);line-height:1.08;letter-spacing:-1px;color:#fff;margin:10px 0 14px}
+.plan-container .v1-hero p:not(.v1-kicker){color:#e1d5d8;line-height:1.6;margin:0}
+.plan-container .v1-kicker{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;font-weight:800;color:#bb1f34;margin:0 0 12px}
+.plan-container .v1-hero .v1-kicker{color:#ff7988}
+.plan-container .v1-caution{margin:18px 0 22px;border-left:4px solid #c6263d;padding:14px 17px;background:#fff0f1;color:#503237;line-height:1.55;font-size:14px}
+.plan-container .v1-facts{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:22px}
+.plan-container .v1-facts span{background:#f2ebed;border:1px solid #e6dadd;border-radius:30px;padding:8px 12px;font-size:12px}
+.plan-container .v1-part{margin:0 0 24px;background:#fff;padding:24px;border:1px solid #eadfe1;border-radius:8px}
+.plan-container .v1-part h3{font-size:clamp(21px,3vw,28px);line-height:1.2;margin:0 0 13px}
+.plan-container .v1-part-header{display:flex;justify-content:space-between;gap:20px;align-items:center;margin:0 0 15px}
+.plan-container .v1-part-header h3{margin:0}
+.plan-container .v1-count{font-size:12px;white-space:nowrap;border:1px solid #ddd1d4;border-radius:30px;padding:7px 11px;color:#7d404b}
+.plan-container .v1-part>p{font-size:14px;line-height:1.7}
+.plan-container .v1-subtle{font-size:12px;line-height:1.6;color:#726367}
+.plan-container .v1-workout-grid,.plan-container .v1-food-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(265px,1fr));gap:13px}
+.plan-container .v1-day,.plan-container .v1-meal-day{min-width:0;border:1px solid #ebdfe2;border-radius:6px;padding:17px;background:#fff}
+.plan-container .v1-day-top{display:flex;justify-content:space-between;gap:9px;align-items:center;font-size:13px;font-weight:800;color:#c52b42}
+.plan-container .v1-kind{font-size:9px;letter-spacing:.7px;color:#8d7278}
+.plan-container .v1-day h4,.plan-container .v1-meal-day h4{font-size:17px;line-height:1.2;margin:11px 0 8px}
+.plan-container .v1-day ol{margin:12px 0 0;padding-left:22px}
+.plan-container .v1-day li{margin:0 0 12px;padding-left:3px;font-size:13px}
+.plan-container .v1-day li strong{display:block;font-size:13px}
+.plan-container .v1-day li span,.plan-container .v1-day li small{display:block;color:#716167;margin-top:3px;font-size:11px;line-height:1.5}
+.plan-container .v1-day .v1-small{font-size:12px;margin:8px 0}
+.plan-container .v1-recovery{border-style:dashed;background:#f9f6f6}
+.plan-container .v1-recovery h4{color:#534e4e}
+.plan-container .v1-recovery p{font-size:13px;line-height:1.6}
+.plan-container .v1-recovery small{color:#74676a}
+.plan-container .v1-meal-day dl{margin:0}
+.plan-container .v1-meal-day dl>div{margin:12px 0}
+.plan-container .v1-meal-day dt{font-size:11px;color:#bb253c;text-transform:uppercase;font-weight:800;letter-spacing:1px}
+.plan-container .v1-meal-day dd{font-size:13px;line-height:1.5;margin:3px 0}
+.plan-container .v1-habits li{padding:4px 0;font-size:14px}
+.plan-container .v1-restriction{border-left:3px solid #cc293f;background:#fff4f5;padding:14px;margin:15px 0}
+.plan-container .v1-restriction h3{font-size:16px;margin:0 0 7px}
+.plan-container .v1-restriction p{margin:0;font-size:13px;line-height:1.5}
+.plan-container .v1-boundary{background:#f4f0f1}
+.plan-container .v1-actions{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 10px}
+.plan-container .v1-actions .button{border-radius:5px;font-weight:700;padding:14px 18px}
+.plan-container .v1-print-note{font-size:12px;line-height:1.6;padding:0 4px 15px}
+@media(max-width:700px) {
+  .plan-container .v1-hero{padding:26px 21px}
+  .plan-container .v1-part{padding:18px}
+  .plan-container .v1-part-header{align-items:flex-start;flex-direction:column}
+  .plan-container .v1-workout-grid,.plan-container .v1-food-grid{grid-template-columns:1fr}
+}
+@media print {
+  @page{size:A4;margin:13mm}
+  .showing-outline .form-shell{padding:0;box-shadow:none;border:0}
+  .showing-outline .question-area{max-width:none;margin:0;padding:0}
+  .plan-container .v1-layout{width:100%;max-width:none;color:#000}
+  .plan-container .v1-hero{background:#fff!important;color:#000;padding:0 0 14px;border-bottom:2px solid #333;border-radius:0}
+  .plan-container .v1-hero h2,.plan-container .v1-hero p{color:#000!important}
+  .plan-container .v1-kicker,.plan-container .v1-hero .v1-kicker{color:#111}
+  .plan-container .v1-caution{background:#fff;border-color:#aaa;color:#333}
+  .plan-container .v1-part{padding:12px 0;border:0;background:#fff}
+  .plan-container .v1-workout-grid,.plan-container .v1-food-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .plan-container .v1-day,.plan-container .v1-meal-day{background:#fff;color:#000;break-inside:avoid}
+  .plan-container .v1-day-top,.plan-container .v1-meal-day dt{color:#333}
+  .plan-container .v1-recovery{background:#fff;border-style:dashed}
+  .plan-container .v1-part,.plan-container .v1-day,.plan-container .v1-meal-day{break-inside:avoid-page}
+  .plan-container .v1-food-grid{break-before:page}
+  .plan-container .v1-actions,.plan-container .v1-print-note{display:none!important}
+}
