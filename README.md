@@ -21,3 +21,13 @@ The upload remains owned by your Cloudflare account. The GitHub repository
 should be owned by you. No ChatGPT plan is needed for the finished hosted site.
 
 See SETUP-FOR-BEGINNERS.md for step-by-step instructions.
+
+## Personalisation test lab (work in progress)
+
+The separate route `/engine-lab.html` tests a rule-driven plan generator on fictional adult profiles. It is not linked from the public homepage and must not be sold as a completed product.
+
+Change goal, training days, minutes, experience, equipment, activity, diet, food prep time, example budget, or consistency obstacle; the test page immediately updates the corresponding output. The new engine lives in `dist/personalization-v1.js` and does not replace the existing questionnaire engine.
+
+Checks are stored in `tests/personalization.test.js` (Node.js: `node tests/personalization.test.js`). Tests include answer-by-answer changes and review routing for injuries, allergies, minors and ages 65+.
+
+**Important remaining work before a paid launch:** exercise form/suitability review, nutrition review and meal portions, handling other equipment and restrictions safely, height/weight's legitimate role, robust downloadable PDF, verified Razorpay payments, storage, single-use entitlements, and proper customer privacy. The experiment does not collect or store customer information. Browser Print can save the fictional preview as a PDF, but that is not the final purchase PDF system.
