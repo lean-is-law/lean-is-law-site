@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#171717">
+<title>Personalisation test lab | Lean is Law</title>
+<link rel="icon" href="assets/brand-mark.svg" type="image/svg+xml">
+<style>
+:root {font-family:Arial,Helvetica,sans-serif;color:#eee;background:#141414;line-height:1.5}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1150px;margin:auto;padding:28px 22px}
+header{border-bottom:1px solid #393939}header .wrap{display:flex;justify-content:space-between;align-items:center;gap:18px}
+a{color:#fff}h1{font-size:clamp(34px,5vw,60px);line-height:1.03;margin:16px 0 12px}
+h2{font-size:25px;margin:0 0 12px}h3{font-size:17px;margin:0 0 6px}.red{color:#ff5967}
+.explain{max-width:800px;color:#c8c8c8}
+.panel{background:#1f1f1f;border:1px solid #393939;border-radius:14px;padding:22px;margin:22px 0}
+.warning{border-left:4px solid #f45d6b;background:#311e21;padding:12px 16px;color:#fff;font-size:14px}
+label{font-size:13px;font-weight:700;display:grid;gap:7px}
+select{border:1px solid #555;background:#101010;color:#fff;border-radius:8px;padding:11px 12px;max-width:100%;font:inherit}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:18px}
+button{background:#e12c42;border:0;padding:12px 18px;border-radius:8px;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+button:hover{background:#f04659}button.secondary{background:#393939}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.delta{color:#9cf5b0;font-weight:700;font-size:14px;min-height:22px}
+.sessions,.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
+.session,.day{padding:18px;border:1px solid #393939;border-radius:12px;background:#181818}
+.session ol{margin:12px 0 0;padding-left:20px}.session li{margin:0 0 9px}
+.session small,.day small,.muted{color:#adadad}
+.day dl{margin:0}.day dt{color:#ff8d97;font-weight:700;margin-top:12px}.day dd{margin:0}
+.kicker{color:#f97381;text-transform:uppercase;letter-spacing:.12em;font-size:12px;font-weight:700}
+.tag{display:inline-block;padding:4px 8px;background:#3e2528;border-radius:100px;font-size:12px;color:#f9b4bd}
+.status{padding:10px 14px;border:1px solid #61545a;border-radius:9px}
+footer{color:#aaa;border-top:1px solid #393939;margin-top:30px}
+@media print{body{background:white;color:black}header,.controls-panel,.actions,.warning,.delta{display:none!important}.panel,.session,.day{background:white;color:black;border-color:#aaa;break-inside:avoid}.red,.kicker{color:black}a{color:black}h1{font-size:28px}}
+</style>
+<script src="plan-engine.js" defer></script>
+<script src="personalization-v1.js" defer></script>
+<script src="engine-lab.js" defer></script>
+</head>
+<body>
+<header><div class="wrap"><strong>LL <span class="red">LEAN IS LAW</span></strong><a href="index.html">Back to main site</a></div></header>
+<main class="wrap">
+<p class="kicker">Private development experiment · Not the paid product</p>
+<h1>Change an answer.<br><span class="red">See what changes.</span></h1>
+<p class="explain">This page uses fictional adult answers. It demonstrates how our no-AI rules can select different workouts and everyday meal ideas. Nothing is stored or sent to a server. It is <strong>not professionally reviewed exercise or nutrition advice.</strong></p>
+<div class="warning">TEST ONLY. Not a medical plan, no prescribed food portions or calorie targets. No PDF checkout, payment, or one-use purchase lock is connected.</div>
+<section class="panel controls-panel" aria-labelledby="controls-heading">
+<h2 id="controls-heading">Change one answer at a time</h2>
+<form id="controls">
+<div class="controls">
+<label>Fitness goal
+<select name="goal">
+<option value="muscle">Build muscle</option><option value="strength">Get stronger</option><option value="fitness">General fitness</option><option value="weight">Manage weight</option>
+</select></label>
+<label>Equipment
+<select name="equipment">
+<option value="dumbbells">Home dumbbells</option><option value="bodyweight">Home without equipment</option><option value="gym">Full gym</option>
+</select></label>
+<label>Experience
+<select name="experience">
+<option value="new">Beginner</option><option value="some">Some experience</option><option value="regular">Regular training</option>
+</select></label>
+<label>Days available
+<select name="days"><option value="1">1 day</option><option value="2">2 days</option><option value="3" selected>3 days</option><option value="4">4 days</option><option value="5">5 days</option><option value="6">6 days</option></select></label>
+<label>Workout time
+<select name="minutes"><option value="20">20 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select></label>
+<label>Daily activity
+<select name="activity"><option value="sitting">Mostly sitting</option><option value="mixed">Some walking</option><option value="standing">Mostly standing</option><option value="physical">Physically demanding work</option></select></label>
+<label>Eating pattern
+<select name="diet"><option value="vegetarian">Vegetarian</option><option value="eggs">Vegetarian + eggs</option><option value="vegan">Vegan</option><option value="mixed">Mixed diet</option></select></label>
+<label>Cooking time
+<select name="prep"><option value="10">Up to 10 minutes</option><option value="20" selected>Up to 20 minutes</option><option value="40">Up to 40 minutes</option><option value="flexible">Flexible</option></select></label>
+<label>Example daily food budget
+<select name="budget"><option value="120">₹120</option><option value="200" selected>₹200</option><option value="350">₹350</option></select></label>
+<label>Biggest obstacle
+<select name="obstacle"><option value="consistency">Consistency</option><option value="time">Not enough time</option><option value="knowledge">Don't know what to do</option><option value="food">Planning food</option></select></label>
+</div>
+<div class="actions"><button type="submit">Rebuild sample plan</button><button type="button" id="print" class="secondary">Print / Save draft as PDF</button></div>
+</form>
+<p class="delta" role="status" aria-live="polite" id="difference"></p>
+</section>
+<section class="panel" aria-labelledby="workout-title"><span class="kicker">Rule-based training</span><h2 id="workout-title">Example weekly schedule</h2><p id="workout-note" class="muted"></p><div class="sessions" id="sessions"></div></section>
+<section class="panel" aria-labelledby="food-title"><span class="kicker">Rule-based food</span><h2 id="food-title">Seven-day example meal ideas</h2><p id="food-note" class="muted"></p><div class="days" id="food-days"></div></section>
+<section class="panel"><span class="kicker">Personalised habit actions</span><h2>Make it realistic</h2><div id="habits"></div><p class="status" id="limits"></p></section>
+</main>
+<footer><div class="wrap">Lean is Law · Internal test page. Demo adult profile, no real-customer information or paid plans.</div></footer>
+</body></html>
