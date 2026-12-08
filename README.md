@@ -31,3 +31,6 @@ Change goal, training days, minutes, experience, equipment, activity, diet, food
 Checks are stored in `tests/personalization.test.js` (Node.js: `node tests/personalization.test.js`). Tests include answer-by-answer changes and review routing for injuries, allergies, minors and ages 65+.
 
 **Important remaining work before a paid launch:** exercise form/suitability review, nutrition review and meal portions, handling other equipment and restrictions safely, height/weight's legitimate role, robust downloadable PDF, verified Razorpay payments, storage, single-use entitlements, and proper customer privacy. The experiment does not collect or store customer information. Browser Print can save the fictional preview as a PDF, but that is not the final purchase PDF system.
+
+### Schedule-cap fix
+The test lab now shows 1-6 selected days. For new or physically demanding profiles, additional selected days may be labelled light activity or recovery rather than extra intense resistance sessions. For a regular gym/dumbbell user focused on muscle or strength, a six-day Push/Pull/Legs A/B draft is available. No part of this replaces professional suitability review, or constitutes a guaranteed 6-day workout prescription.

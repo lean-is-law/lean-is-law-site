@@ -135,6 +135,59 @@
     physical:'Physically demanding work may reduce the number of sessions and total sets; prioritise recovery.'
   };
   const safeDays = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const workoutDays = {
+    1:['Monday'],
+    2:['Monday','Thursday'],
+    3:['Monday','Wednesday','Friday'],
+    4:['Monday','Tuesday','Thursday','Saturday'],
+    5:['Monday','Tuesday','Wednesday','Friday','Saturday'],
+    6:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
+  };
+  // Space out strength examples when a profile selects more available days
+  // than it can reasonably use for resistance workouts.
+  const preferredStrengthSlots = {
+    '3:2':[0,2], '4:2':[0,2], '4:3':[0,2,3],
+    '5:2':[0,3], '5:3':[0,2,4], '5:4':[0,1,3,4],
+    '6:2':[0,3], '6:3':[0,2,4], '6:4':[0,1,3,4],
+    '6:5':[0,1,2,4,5]
+  };
+  function strengthPositions(available, count) {
+    if (count === available) return Array.from({length:available},(_,i)=>i);
+    if (count===1) return [0];
+    return preferredStrengthSlots[available+':'+count] ||
+      Array.from({length:count},(_,i)=>Math.round(i*(available-1)/(count-1)));
+  }
+  function structure(count, index, goal) {
+    const full = [
+      ['Full-body A',['squat','push','pull','hinge','trunk']],
+      ['Full-body B',['hinge','pull','push','lunge','trunk']],
+      ['Full-body C',['lunge','push','pull','squat','trunk']]
+    ];
+    const upper = [
+      ['Upper A',['push','pull','trunk','carry']],
+      ['Lower A',['squat','hinge','lunge','trunk']],
+      ['Upper B',['pull','push','carry','trunk']],
+      ['Lower B',['hinge','squat','lunge','trunk']]
+    ];
+    const five = [
+      upper[0],upper[1],full[2],upper[2],upper[3]
+    ];
+    // Only experienced strength/muscle profiles with suitable equipment
+    // are eligible for the six resistance-training example.
+    const six = [
+      ['Push A',['push','trunk','carry']],
+      ['Pull A',['pull','carry','trunk']],
+      ['Legs A',['squat','hinge','lunge','trunk']],
+      ['Push B',['push','carry','trunk']],
+      ['Pull B',['pull','trunk','carry']],
+      ['Legs B',['hinge','squat','lunge','trunk']]
+    ];
+    if (count===6 && (goal==='muscle'||goal==='strength')) return six[index];
+    if (count===5) return five[index];
+    if (count===4) return upper[index];
+    return full[index%full.length];
+  }
+
   const canonical = a => JSON.stringify(a);
 
   function build(raw) {
@@ -172,26 +225,58 @@
       const sets=Math.max(1,(level===2?3:2)-(physical?1:0));
       const restSec=(a.goal==='strength'&&level===2)?120:75;
       const reps=a.goal==='strength'&&level===2?'6-8 controlled repetitions':a.goal==='muscle'?'8-12 controlled repetitions':'8-10 controlled repetitions';
-      result.workout.guidance='Start with a comfortable warm-up, stop for pain, and keep 2-3 repetitions in reserve. The final exercise dose and progression need professional review.';
-      result.workout.schedule=base.sessions.map((session,index) => {
-        const order=goalPatterns[a.goal][index%2];
-        const selected=order.slice(0,maxEx);
+      // The previous implementation mapped base.sessions, which was capped
+      // at 2-4 days. Generate a complete schedule from the actual answer.
+      const resistanceLimit = a.experience==='new'?3:a.experience==='some'?4:6;
+      const goalLimit = (a.goal==='fitness'||a.goal==='weight')?4:6;
+      const workLimit = a.activity==='physical'?(level===2?4:level===1?3:2):6;
+      const shortBeginnerLimit = a.minutes===20 && level===0 ? 2 : 6;
+      const homeLimit = a.equipment==='bodyweight'?4:6;
+      const resistanceCount = Math.min(a.days,resistanceLimit,goalLimit,workLimit,shortBeginnerLimit,homeLimit);
+      const activeSlots = new Set(strengthPositions(a.days,resistanceCount));
+      const days = workoutDays[a.days];
+      let resistanceIndex=0;
+      result.workout.guidance =
+        'Your '+a.days+' selected days are shown below: '+resistanceCount+
+        ' resistance-training example'+(resistanceCount===1?'':'s')+
+        ' and '+(a.days-resistanceCount)+' light-activity/recovery day'+(a.days-resistanceCount===1?'':'s')+
+        '. Available time is an upper limit, not a requirement. New lifters and physically demanding work may need more recovery. Stop for pain and seek technique guidance. This schedule needs professional review before customer use.';
+      result.workout.schedule = days.map((day,index) => {
+        if (!activeSlots.has(index)) {
+          const activityOption=(a.goal==='fitness'||a.goal==='weight') ?
+            'Optional comfortable walk or other enjoyable light activity; full rest is also fine.' :
+            'Optional gentle mobility or comfortable walking; full rest is also fine.';
+          return {
+            kind:'recovery',
+            day,title:'Light activity / recovery',
+            availableMinutes:a.minutes,
+            focus:'Recovery matters; this is not another resistance workout.',
+            warmUpMinutes:0,
+            exercises:[],
+            finish:'Avoid turning this into another intense workout.',
+            activityOption
+          };
+        }
+        const [title,patterns] = structure(resistanceCount,resistanceIndex++,a.goal);
+        const selected=patterns.slice(0,maxEx);
         const exercises=selected.map((pattern,slot) => {
           const item=exerciseLibrary[a.equipment][pattern];
           const name=item[level];
           const actualSets=(a.minutes<=20 || (physical && slot>1))?Math.min(sets,2):sets;
-          const note=pattern==='pull' && a.equipment==='bodyweight'?'This is shoulder-blade movement practice, not loaded back training.':null;
-          return {pattern,name,sets:actualSets,repetitions:pattern==='trunk'?'Comfortable controlled practice':reps,restSeconds:restSec,note};
+          const note=pattern==='pull' && a.equipment==='bodyweight'?
+            'This is shoulder-blade practice, not equivalent to loaded back training.':null;
+          return {pattern,name,sets:actualSets,repetitions:pattern==='trunk'?
+            'Comfortable controlled practice':reps,restSeconds:restSec,note};
         });
         return {
-          day:session.day,
-          title:session.title,
+          kind:'resistance',
+          day,title,
           availableMinutes:a.minutes,
           focus,
           warmUpMinutes:a.minutes===20?3:5,
           exercises,
           finish:'Finish gently and note how the session felt.',
-          activityOption:(a.goal==='fitness'||a.goal==='weight')?'An optional comfortable walk or similar enjoyable activity, if appropriate.':null
+          activityOption:null
         };
       });
       result.diagnostics.fieldsUsed.push('age','limitations','goal','experience','days','minutes','equipment','activity');
