@@ -28,7 +28,8 @@ const YOUTH_GOALS = [
 const TOPICS=['About you','Your goal','Measurements','Experience','Your time','Equipment','Daily activity','Food choices','Practical needs','Review answers'];
 const SAMPLE_PROFILES={
   home:{age:'26',limitations:'none',goal:'muscle',height:'172',weight:'70',experience:'new',days:'3',minutes:'30',equipment:'dumbbells',equipmentOther:'',activity:'sitting',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:'200',obstacle:'consistency'},
-  gym:{age:'34',limitations:'none',goal:'strength',height:'180',weight:'82',experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'time'}
+  gym:{age:'34',limitations:'none',goal:'strength',height:'180',weight:'82',experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'time'},
+  six:{age:'28',limitations:'none',goal:'muscle',height:'175',weight:'75',experience:'regular',days:'6',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'consistency'}
 };
 
 const $ = id => document.getElementById(id);
