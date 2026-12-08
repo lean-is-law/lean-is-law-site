@@ -14,9 +14,20 @@ The working website is unchanged. This folder is a **disabled, separate experime
 - A paid buyer can retrieve the **same saved** plan. They cannot alter one answer and generate another plan using that purchase.
 - Nothing requires a paid AI or a PDF-generation API.
 
+## Database binding configured
+
+The Cloudflare D1 test database **leanislaw-orders-test** is now referenced in
+`backend/wrangler.staging.jsonc` as binding `DB`.
+The separate `backend/wrangler.staging.example.jsonc` remains a reusable placeholder.
+
+**Configuration is not deployment:** the database binding becomes active only if
+someone deliberately deploys the separate staging Worker using its configuration.
+The root `wrangler.jsonc` and the live `leanislaw` website are unchanged.
+Both staging flags remain false, so even a staged deployment will refuse orders.
+
 ## Deliberate launch barriers
 
-The independent staging configuration `backend/wrangler.staging.example.jsonc` has both
+The independent actual staging configuration `backend/wrangler.staging.jsonc` has both
 `PAYMENTS_ENABLED=false` and `CONTENT_REVIEW_APPROVED=false`.
 Never set these to true for a real customer yet.
 
@@ -27,7 +38,7 @@ The existing root `wrangler.jsonc` has **not been changed**. GitHub-to-Cloudflar
 1. Have a qualified exercise professional and registered dietitian review **all** exercise sets/reps, adaptations, nutrition content, suitability and exclusions. The current plan content is still unreviewed.
 2. Create a separate **test-mode** Razorpay account/key pair. Never commit API keys or secrets to GitHub, Pages CMS or browser code.
 3. Create a Cloudflare D1 database, then apply `backend/migrations/0001_orders.sql`.
-4. Replace the dummy D1 ID in the **staging** Wrangler configuration, without touching the live deployment. Configure a Turnstile widget and hostname.
+4. The D1 ID is now configured in `backend/wrangler.staging.jsonc`. Before a separate staging deployment, configure a Turnstile widget and hostname. Never deploy this staging configuration to the live `leanislaw` Worker.
 5. Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `TURNSTILE_SECRET` as encrypted Worker secrets in Cloudflare, **not in code**.
 6. Complete payment capture/refund and dispute webhook processing, fraud-rate limits, privacy consent, retention/deletion policy, error recovery, and test payment flows before accepting real money.
 7. Integrate the website's frontend checkout securely so a customer can pay for a server-approved profile and store the temporary entitlement token. Keep protected plan downloads behind the entitlement.
