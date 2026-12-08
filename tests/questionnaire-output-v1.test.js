@@ -7,13 +7,17 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname,'../dist/start.html'),'utf8');
 const app = fs.readFileSync(path.join(__dirname,'../dist/app.js'),'utf8');
 assert(html.includes('personalization-v1.js?v=2'));
-assert(html.includes('plan-output-v1.js?v=1'));
-assert(html.includes('plan-output-v1.css?v=1'));
+assert(html.includes('plan-output-v1.js?v=2'));
+assert(html.includes('plan-details.js?v=1'));
+assert(html.includes('plan-pdf.js?v=1'));
+assert(html.includes('plan-output-v1.css?v=2'));
 assert(html.includes('data-sample="six"'));
 assert(app.includes('LeanPlanOutputV1.render(target,answers'));
 
 const engine=require('../dist/personalization-v1.js');
-const context={window:{LeanPlanPersonalizer:engine}};
+const details=require('../dist/plan-details.js');
+const pdf=require('../dist/plan-pdf.js');
+const context={window:{LeanPlanPersonalizer:engine,LeanPlanDetails:details,LeanPlanPDF:pdf,print:()=>{}}};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../dist/plan-output-v1.js'),'utf8'),context);
 
 const sample={
@@ -30,7 +34,8 @@ function render(p) {
 let view=render({});
 for (const title of ['Push A','Pull A','Legs A','Push B','Pull B','Legs B','Seven days of meal ideas'])
   assert(view.html.includes(title),'Missing '+title);
-assert(view.html.includes('Print / Save preview as PDF'));
+assert(view.html.includes('Download draft PDF'));
+assert(view.html.includes('Four-week practice outline'));
 assert.equal((view.html.match(/class="v1-meal-day"/g)||[]).length,7);
 
 view=render({experience:'new'});
@@ -45,6 +50,8 @@ assert(view.html.includes('Push A'));
 view=render({limitations:'yes'});
 assert(view.html.includes('This profile needs an individual review'));
 assert(!view.html.includes('Push A'));
+assert(!view.html.includes('Download draft PDF'));
+
 
 view=render({age:'16',goal:'active'});
 assert(view.html.includes('This profile needs an individual review'));
