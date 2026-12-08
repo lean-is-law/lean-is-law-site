@@ -26,6 +26,7 @@ different({activity:'physical'},x=>x.workout.schedule,'Physical work should chan
 different({diet:'vegan'},x=>x.food.days,'Diet should change meals');
 different({prep:'40'},x=>x.food.days,'Prep time should change meals');
 different({budget:'120'},x=>x.food.days,'Food budget tier should change meals');
+different({budget:'350'},x=>x.food.days,'Higher food budget should change meal selection');
 different({obstacle:'time'},x=>x.habit,'Main obstacle should change guidance');
 
 const allergy=build({allergyStatus:'yes',allergies:'peanuts'});
