@@ -34,3 +34,28 @@ Checks are stored in `tests/personalization.test.js` (Node.js: `node tests/perso
 
 ### Schedule-cap fix
 The test lab now shows 1-6 selected days. For new or physically demanding profiles, additional selected days may be labelled light activity or recovery rather than extra intense resistance sessions. For a regular gym/dumbbell user focused on muscle or strength, a six-day Push/Pull/Legs A/B draft is available. No part of this replaces professional suitability review, or constitutes a guaranteed 6-day workout prescription.
+
+## Questionnaire -> updated personalised plan preview (next milestone)
+
+The real 10-step questionnaire on `/start.html` now uses the experimental
+`personalization-v1.js` generator when you click **Build my personalised plan draft**.
+The optional **Try a sample -> 6-day gym example** choice makes the six-day
+schedule easy to test without entering made-up answers manually.
+
+The screen displays the actual selected 1-6 day workout/recovery schedule,
+seven daily meal-idea cards, and obstacle-specific practical actions. Where
+allergies, food exclusions, activity limitations or an unsupported age are
+flagged, it shows review limits and does not silently issue an unsafe plan.
+
+The **Print / Save preview as PDF** button uses the browser's built-in print
+dialog. Select **Save as PDF**. This is a proof-of-concept, not an automatic
+paid-plan PDF download. The selected profile is not saved on the server.
+
+Important: this is still a non-payment prototype. Medical and dietetic
+content/suitability review, complete nutrition and progression rules, a
+proper PDF download feature, secure Razorpay integration, private saved
+orders, and one-use entitlements are still missing. Do not publish it as a
+finished personalized health service.
+
+Regression tests: `node tests/personalization.test.js` and
+`node tests/questionnaire-output-v1.test.js`.
