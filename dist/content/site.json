@@ -30,11 +30,15 @@
   "closing_headline": "MAKE IT YOURS.",
   "footer_tagline": "Workouts. Nutrition. Your starting point.",
   "design": {
-    "hero_layout": "standard",
+    "hero_layout": "image-left",
     "hero_text_alignment": "left",
     "hero_image_focus": "center",
     "hero_image_height": "standard",
     "section_spacing": "standard",
+    "benefits_training_image": "",
+    "benefits_food_image": "",
+    "benefits_reason_image": "",
+    "closing_background_image": "",
     "show_principles": true,
     "show_benefits": true,
     "show_sample": true,
@@ -51,10 +55,6 @@
       "price",
       "faq",
       "closing"
-    ],
-    "benefits_training_image": "",
-    "benefits_food_image": "",
-    "benefits_reason_image": "",
-    "closing_background_image": ""
+    ]
   }
 }
