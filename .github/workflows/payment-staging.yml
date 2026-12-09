@@ -5,6 +5,7 @@ on:
       - payment-entitlements-staging
       - sandbox-razorpay-checkout-flow
       - fix-sandbox-route-health-check
+      - fix-real-plan-builder-in-staging
       - main
     paths:
       - "backend/**"

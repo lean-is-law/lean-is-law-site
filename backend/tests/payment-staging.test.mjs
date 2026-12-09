@@ -215,4 +215,60 @@ assert.deepEqual(retrieve.plan,first.plan);
 assert.equal(await send('GET','/api/plans/me').then(r=>r.status),401);
 assert.equal(capturedPaymentMatches({id:paymentId,order_id:order.order_id,
   amount:9900,currency:'INR',captured:true,status:'captured',amount_refunded:100},order.order_id),false);
+// Critical regression: test the ACTUAL Worker plan-builder imports, not only
+// the injected test build. Browser scripts use globals; bundled modules do not.
+const actualEnv={...env,DB:new FakeDB()};
+const actualApp=createApp({fetcher:providerFetch,cryptoAPI:webcrypto,
+  clock:()=>1000,sandboxHostname:'staging.example'});
+async function actualCall(method,path,body,auth) {
+  const response=await actualApp.fetch(make(method,path,body,auth),actualEnv);
+  const payload=await response.json();
+  return {status:response.status,...payload};
+}
+const realOrder=await actualCall('POST','/api/orders',
+  {answers:person,turnstileToken:DUMMY_TOKEN});
+assert.equal(realOrder.status,201,
+  'Bundled Worker must build a real plan without test dependency injection');
+assert.equal(realOrder.amount,AMOUNT_PAISE);
+assert.equal(actualEnv.DB.orders.size,1);
+const realSignature=await checkoutSignature(realOrder.order_id,paymentId,
+  actualEnv.RAZORPAY_KEY_SECRET,webcrypto);
+const realVerified=await actualCall('POST','/api/orders/verify',{
+  razorpay_order_id:realOrder.order_id,razorpay_payment_id:paymentId,
+  razorpay_signature:realSignature
+});
+assert.equal(realVerified.status,200);
+const realPlan=await actualCall('POST','/api/plans/finalize',
+  {answers:person},realVerified.access_token);
+assert.equal(realPlan.status,200);
+assert.equal(realPlan.plan.workout.schedule.length,4);
+assert.equal(actualEnv.DB.plans.size,1);
+const realAgain=await actualCall('POST','/api/plans/finalize',
+  {answers:{...person,diet:'vegan'}},realVerified.access_token);
+assert.equal(realAgain.status,200);
+assert.equal(realAgain.already_finalized,true);
+assert.equal(actualEnv.DB.plans.size,1);
+
+// A staging provider failure should expose only a safe phase identifier.
+const failingApp=createApp({
+  fetcher:async(url,options)=>{
+    if(String(url).includes('/v1/orders'))return new Response('',{status:503});
+    return providerFetch(url,options);
+  },
+  cryptoAPI:webcrypto,
+  clock:()=>1000,
+  sandboxHostname:'staging.example'
+});
+const failureResp=await failingApp.fetch(
+  make('POST','/api/orders',{answers:person,turnstileToken:DUMMY_TOKEN}),
+  {...env,DB:new FakeDB()}
+);
+const failureBody=await failureResp.json();
+assert.equal(failureResp.status,503);
+assert.equal(failureBody.error,'temporarily_unavailable');
+assert.equal(failureBody.stage,'razorpay_order_create');
+assert(!JSON.stringify(failureBody).includes('mock-secret-not-real'));
+
+console.log('PASS: real Worker imports produce purchase order and one immutable saved plan.');
+
 console.log('PASS: staging-only guard, no live key/flags, Turnstile token validation, server-set price, fake payment, wrong amount/currency, altered answers, duplicate finalization, authenticated re-download.');

@@ -1,7 +1,6 @@
 /* STAGING ONLY. Never referenced by the current live wrangler.jsonc. */
-import '../dist/plan-engine.js';
-import '../dist/personalization-v1.js';
-import '../dist/plan-details.js';
+import LeanPlanPersonalizer from '../dist/personalization-v1.js';
+import LeanPlanDetails from '../dist/plan-details.js';
 import {sandboxPage,DUMMY_SECRET,DUMMY_TOKEN} from './sandbox-page.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
@@ -30,7 +29,9 @@ async function readJSON(req,max=14000){
 }
 function planForAnswers(answers){
   if(!answers||typeof answers!=='object'||Array.isArray(answers))return null;
-  const model=globalThis.LeanPlanDetails.enrich(globalThis.LeanPlanPersonalizer.build(answers));
+  // CommonJS-style plan modules must be used via imports, not window/globalThis.
+  // Wrangler bundles their module.exports; it does not populate the browser globals.
+  const model=LeanPlanDetails.enrich(LeanPlanPersonalizer.build(answers));
   return isReadyForPaidOrder(model)?model:null;
 }
 const bearer=req=>/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('authorization')||'')?.[1]?.toLowerCase();
@@ -95,17 +96,21 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     if(!testReady)return fail(503,'checkout_disabled');
     const origin=request.headers.get('origin');
     if(origin&&origin!==url.origin)return fail(403,'cross_origin');
+    let phase='request';
     try{
       if(route==='/api/orders'&&request.method==='POST'){
         const data=await readJSON(request);
         if(!data)return fail(400,'invalid_request');
         if(!await checkTurnstile(data.turnstileToken,request,env,fetcher))
           return fail(403,'challenge_failed');
+        phase='plan_build';
+        phase='plan_finalize_build';
         const model=build(data.answers);
         if(!model||!isReadyForPaidOrder(model))
           return fail(422,'profile_needs_review');
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
         const receipt=createCheckoutReceipt(cryptoAPI);
+        phase='razorpay_order_create';
         const order=await provider(env,fetcher,'POST','orders',{
           amount:AMOUNT_PAISE,currency:CURRENCY,receipt,partial_payment:false,
           notes:{product:PRODUCT_CODE}
@@ -113,6 +118,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         if(!apiId(order.id,'order')||order.receipt!==receipt||
           order.amount!==AMOUNT_PAISE||order.currency!==CURRENCY)
           throw Error('Provider order mismatch');
+        phase='d1_order_save';
         await env.DB.prepare(
           'INSERT INTO paid_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at) VALUES(?,?,?,?,?,?)'
         ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock()).run();
@@ -125,6 +131,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const signature=data?.razorpay_signature;
         if(!apiId(id,'order')||!apiId(paymentId,'payment')||!safeSignature(signature))
           return fail(400,'invalid_payment_result');
+        phase='d1_order_lookup';
         const order=await env.DB.prepare(
           'SELECT order_id,amount_paise,currency,revoked_at FROM paid_orders WHERE order_id=? LIMIT 1'
         ).bind(id).first();
@@ -132,6 +139,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         // Check the signature against our DATABASE order ID.
         if(!await verifyCheckoutSignature(order.order_id,paymentId,signature,
           env.RAZORPAY_KEY_SECRET,cryptoAPI))return fail(403,'signature_invalid');
+        phase='razorpay_payment_lookup';
         const payment=await provider(env,fetcher,'GET',
           'payments/'+encodeURIComponent(paymentId));
         if(!capturedPaymentMatches(payment,order.order_id)||
@@ -139,6 +147,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           return fail(409,'payment_not_captured');
         const token=randomAccessToken(cryptoAPI);
         const hash=await sha256Hex(token,cryptoAPI);
+        phase='d1_payment_verify';
         const result=await env.DB.prepare(
           'UPDATE paid_orders SET payment_id=?,paid_at=?,token_hash=? WHERE order_id=? '+
           'AND revoked_at IS NULL AND (payment_id IS NULL OR payment_id=?)'
@@ -147,6 +156,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         return reply({ok:true,access_token:token});
       }
       if(route==='/api/plans/finalize'&&request.method==='POST'){
+        phase='d1_entitlement_lookup';
         const access=await authorizedOrder(request,env,cryptoAPI);
         if(!access)return fail(401,'access_required');
         const existing=await readSavedPlan(env,access.row.order_id);
@@ -161,6 +171,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           return fail(409,'answers_changed_after_payment');
         const final=minimalSavedPlan(model);
         // Unique order_id: first finalized plan wins, including simultaneous requests.
+        phase='d1_plan_finalize';
         await env.DB.prepare(
           'INSERT INTO final_plans(order_id,model_json,created_at) SELECT order_id,?,? '+
           'FROM paid_orders WHERE order_id=? AND token_hash=? '+
@@ -177,9 +188,17 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         return plan?reply({ok:true,plan}):fail(404,'plan_not_ready');
       }
       return fail(404,'not_found');
-    }catch{
-      // No internal payment errors, credentials or SQL data to browser.
-      return fail(503,'temporarily_unavailable');
+    }catch(err){
+      // Staging diagnostic: deliberately include only a fixed phase label.
+      // Do not put raw Razorpay responses, request bodies, errors, or secrets
+      // in the response or logs.
+      const safePhases=new Set([
+        'request','plan_build','razorpay_order_create','d1_order_save',
+        'd1_order_lookup','razorpay_payment_lookup','d1_payment_verify',
+        'd1_entitlement_lookup','plan_finalize_build','d1_plan_finalize'
+      ]);
+      const stage=safePhases.has(phase)?phase:'request';
+      return reply({ok:false,error:'temporarily_unavailable',stage},503);
     }
   }};
 }
