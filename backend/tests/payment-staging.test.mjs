@@ -141,7 +141,7 @@ assert((await sandboxSlash.text()).includes('Run ₹99 TEST checkout'));
 const health=await send('GET','/api/health');
 assert.equal(health.status,200);
 assert.equal(health.service,'leanislaw-staging');
-assert.equal(health.revision,'sandbox-route-v2');
+assert.equal(health.revision,'sandbox-order-v3');
 assert.equal(health.realPaymentsEnabled,false);
 assert.equal(health.testCheckoutReady,true);
 const disabledHealth=await send('GET','/api/health',null,null,{...env,SANDBOX_CHECKOUT:'false'});

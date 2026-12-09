@@ -67,7 +67,7 @@ const r=await fetch(path,{method:body?'POST':'GET',
 headers:{...(body?{'Content-Type':'application/json'}:{}),...(access?{Authorization:'Bearer '+access}:{})},
 ...(body?{body:JSON.stringify(body)}:{})});
 const x=await r.json();
-if(!r.ok)throw Error(x.error||('HTTP '+r.status));
+if(!r.ok)throw Error((x.error||('HTTP '+r.status))+(x.stage?' [step: '+x.stage+']':''));
 return x;
 }
 function showPlan(plan){

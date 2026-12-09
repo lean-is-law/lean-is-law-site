@@ -88,7 +88,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       }});
     }
     if(route==='/api/health' && request.method==='GET')
-      return reply({ok:true,service:'leanislaw-staging',revision:'sandbox-route-v2',
+      return reply({ok:true,service:'leanislaw-staging',revision:'sandbox-order-v3',
         testCheckoutReady:testReady,realPaymentsEnabled:false});
     if(!route.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):fail(404,'not_found');
