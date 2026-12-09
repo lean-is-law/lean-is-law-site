@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {Script} from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {createApp} from '../worker.mjs';
@@ -138,10 +140,40 @@ assert((await sandbox.text()).includes('Run ₹99 TEST checkout'));
 const sandboxSlash=await app.fetch(new Request('https://staging.example/sandbox/'),env);
 assert.equal(sandboxSlash.status,200);
 assert((await sandboxSlash.text()).includes('Run ₹99 TEST checkout'));
+const intake=await app.fetch(new Request('https://staging.example/sandbox-intake'),env);
+assert.equal(intake.status,200);
+const intakeHTML=await intake.text();
+assert(intakeHTML.includes('id=\"intake-form\"'));
+assert(intakeHTML.includes('window.LEAN_STAGING_ONLY=true'));
+assert(intakeHTML.includes('src=\"/app.js\"'));
+assert(intakeHTML.includes('src=\"/staging-checkout.js?v=1\"'));
+assert(!intakeHTML.includes('plan-output-v1.js'),
+  'The staging form must not load the ungated full-plan renderer');
+const intakeSlash=await app.fetch(new Request('https://staging.example/sandbox-intake/'),env);
+assert.equal(intakeSlash.status,200);
+const refusedIntake=await app.fetch(
+  new Request('https://staging.example/sandbox-intake'),
+  {...env,SANDBOX_CHECKOUT:'false'}
+);
+assert.equal(refusedIntake.status,503);
+const refusedExternalIntake=await app.fetch(
+  new Request('https://wrong-host.example/sandbox-intake'),env
+);
+assert.equal(refusedExternalIntake.status,503);
+const liveStart=readFileSync(new URL('../../dist/start.html',import.meta.url),'utf8');
+const appClient=readFileSync(new URL('../../dist/app.js',import.meta.url),'utf8');
+const stagedClient=readFileSync(new URL('../../dist/staging-checkout.js',import.meta.url),'utf8');
+assert(!liveStart.includes('staging-checkout.js'));
+assert(!liveStart.includes('LEAN_STAGING_ONLY'));
+assert(appClient.includes('window.LeanPurchaseTest.start(target,{...answers})'));
+assert(stagedClient.includes("'/api/plans/finalize'"));
+assert(stagedClient.includes("window.LeanPlanPDF.download(session.saved"));
+new Script(stagedClient);
+
 const health=await send('GET','/api/health');
 assert.equal(health.status,200);
 assert.equal(health.service,'leanislaw-staging');
-assert.equal(health.revision,'sandbox-order-v3');
+assert.equal(health.revision,'questionnaire-sandbox-v4');
 assert.equal(health.realPaymentsEnabled,false);
 assert.equal(health.testCheckoutReady,true);
 const disabledHealth=await send('GET','/api/health',null,null,{...env,SANDBOX_CHECKOUT:'false'});
