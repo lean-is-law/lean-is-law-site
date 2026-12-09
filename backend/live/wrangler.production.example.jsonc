@@ -23,5 +23,10 @@
     "APPROVED_RULES_VERSION": "NO_APPROVED_MODEL_YET",
     "EXPECTED_WORKER_HOSTNAME": "leanislaw-payments-live.therealaarkay.workers.dev",
     "TURNSTILE_SITE_KEY": "CREATE_REAL_TURNSTILE_SITE_KEY"
+  },
+  "triggers": {
+    "crons": [
+      "17 3 * * *"
+    ]
   }
 }
