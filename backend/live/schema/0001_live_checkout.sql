@@ -27,6 +27,14 @@ CREATE TABLE IF NOT EXISTS blocked_payments (
 );
 -- Unique Razorpay event_id enforces webhook replay idempotency.
 -- processed_at remains NULL if processing failed; Razorpay can retry.
+-- One-hour per-IP hashed order-attempt limits, without storing IP addresses.
+CREATE TABLE IF NOT EXISTS checkout_limits (
+  bucket_key TEXT PRIMARY KEY,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_checkout_limits_expires ON checkout_limits(expires_at);
+
 CREATE TABLE IF NOT EXISTS razorpay_webhook_events (
   event_id TEXT PRIMARY KEY,
   event_kind TEXT NOT NULL,
