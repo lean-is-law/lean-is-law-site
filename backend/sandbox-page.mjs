@@ -46,7 +46,10 @@ small{color:#bfb0b6}a{color:#ffb4c2}
 <div class="card" id="saved" hidden>
 <h2>2. Payment verified. One plan saved.</h2><p id="summary"></p>
 <div class="row"><button id="pdf">Download stored test PDF</button><button id="again" class="alt">Re-check saved plan</button></div>
-<p><small>Your access token is kept in memory for this tab only and is not saved to a URL or account. Refreshing this page loses access to this test purchase.</small></p>
+<p><strong>Private TEST recovery code</strong> — copy before closing this page.</p>
+<input type="text" id="recovery-code" readonly autocomplete="off" spellcheck="false" style="background:#100b0d;color:white;border:1px solid #72535c;border-radius:7px;width:100%;padding:12px;font:13px monospace">
+<button id="copy-code" class="alt" type="button">Copy recovery code</button>
+<p><small>Keep the code private: it grants access to this single stored draft. You can use it after refreshing at <a href="/sandbox-recover">Recover saved test PDF</a>. No new payment is required.</small></p>
 </div>
 <p><small>Live sales additionally require professional review, refunds/webhooks, customer data safeguards, abuse controls and secure account recovery.</small></p>
 </main>
@@ -71,7 +74,7 @@ if(!r.ok)throw Error((x.error||('HTTP '+r.status))+(x.stage?' [step: '+x.stage+'
 return x;
 }
 function showPlan(plan){
-stored=plan;node('saved').hidden=false;
+stored=plan;node('saved').hidden=false;node('recovery-code').value=token||'';
 node('summary').textContent='Stored result: '+plan.workout.schedule.length+' selected activity days, '+plan.food.days.length+' meal-example days. Your next download retrieves this exact saved plan.';
 show('SUCCESS: test payment captured and one plan saved.');
 }
@@ -107,6 +110,16 @@ rz.open();
 node('pdf').addEventListener('click',()=>{
 try{if(!stored)throw Error('No saved plan');window.LeanPlanPDF.download(stored,'lean-is-law-saved-test-plan.pdf');
 show('Saved plan PDF downloaded.');}catch(e){show('PDF unavailable: '+e.message);}
+});
+node('copy-code').addEventListener('click',async()=>{
+  if(!token){show('No saved recovery code available.');return;}
+  try{
+    await navigator.clipboard.writeText(token);
+    show('Private recovery code copied. Save it somewhere safe.');
+  }catch{
+    const field=node('recovery-code');field.focus();field.select();
+    show('Recovery code selected. Copy it manually.');
+  }
 });
 node('again').addEventListener('click',async()=>{
 try{if(!token)throw Error('No entitlement token in this tab');

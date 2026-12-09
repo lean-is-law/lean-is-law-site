@@ -170,10 +170,49 @@ assert(stagedClient.includes("'/api/plans/finalize'"));
 assert(stagedClient.includes("window.LeanPlanPDF.download(session.saved"));
 new Script(stagedClient);
 
+const recoverPage=await app.fetch(
+  new Request('https://staging.example/sandbox-recover'),env
+);
+assert.equal(recoverPage.status,200);
+const recoverHTML=await recoverPage.text();
+assert(recoverHTML.includes('Recover your test PDF'));
+assert(recoverHTML.includes('/api/plans/me'));
+assert(recoverHTML.includes('/plan-pdf.js?v=1'));
+assert(!recoverHTML.includes('localStorage'));
+assert(!recoverHTML.includes('sessionStorage'));
+assert.equal(recoverPage.headers.get('cache-control'),'private, no-store');
+assert.equal(recoverPage.headers.get('x-frame-options'),'DENY');
+const recoverSlash=await app.fetch(
+  new Request('https://staging.example/sandbox-recover/'),env
+);
+assert.equal(recoverSlash.status,200);
+const recoverNoFlags=await app.fetch(
+  new Request('https://staging.example/sandbox-recover'),
+  {...env,SANDBOX_CHECKOUT:'false'}
+);
+assert.equal(recoverNoFlags.status,503);
+const recoverWrongHost=await app.fetch(
+  new Request('https://not-staging.example/sandbox-recover'),env
+);
+assert.equal(recoverWrongHost.status,503);
+const recoverySource=readFileSync(new URL('../recovery-page.mjs',import.meta.url),'utf8');
+assert(recoverySource.includes("Authorization:'Bearer '+token"));
+assert(recoverySource.includes("window.LeanPlanPDF.download(saved"));
+const stagingCode=readFileSync(new URL('../../dist/staging-checkout.js',import.meta.url),'utf8');
+assert(stagingCode.includes('data-stage-recovery-code'));
+assert(stagingCode.includes("window.LeanPlanPDF.download(session.saved"));
+assert(stagingCode.includes('/sandbox-recover'));
+const sandboxSource=readFileSync(new URL('../sandbox-page.mjs',import.meta.url),'utf8');
+assert(sandboxSource.includes('id="recovery-code"'));
+assert(sandboxSource.includes('/sandbox-recover'));
+const publicEntry=readFileSync(new URL('../../dist/start.html',import.meta.url),'utf8');
+assert(!publicEntry.includes('staging-checkout.js'));
+assert(!publicEntry.includes('sandbox-recover'));
+
 const health=await send('GET','/api/health');
 assert.equal(health.status,200);
 assert.equal(health.service,'leanislaw-staging');
-assert.equal(health.revision,'questionnaire-sandbox-v4');
+assert.equal(health.revision,'recovery-sandbox-v5');
 assert.equal(health.realPaymentsEnabled,false);
 assert.equal(health.testCheckoutReady,true);
 const disabledHealth=await send('GET','/api/health',null,null,{...env,SANDBOX_CHECKOUT:'false'});
@@ -244,6 +283,15 @@ assert.equal(env.DB.plans.size,1);
 const retrieve=await send('GET','/api/plans/me',null,token);
 assert.equal(retrieve.status,200);
 assert.deepEqual(retrieve.plan,first.plan);
+// Re-entering the original bearer code in a different tab/session fetches
+// the SAME existing plan, not a second plan or a new charge.
+const recoveredInNewSession=await send('GET','/api/plans/me',null,token);
+assert.equal(recoveredInNewSession.status,200);
+assert.deepEqual(recoveredInNewSession.plan,first.plan);
+assert.equal(env.DB.plans.size,1);
+const guessedToken=await send('GET','/api/plans/me',null,'a'.repeat(64));
+assert.equal(guessedToken.status,401);
+assert.equal(env.DB.plans.size,1);
 assert.equal(await send('GET','/api/plans/me').then(r=>r.status),401);
 assert.equal(capturedPaymentMatches({id:paymentId,order_id:order.order_id,
   amount:9900,currency:'INR',captured:true,status:'captured',amount_refunded:100},order.order_id),false);

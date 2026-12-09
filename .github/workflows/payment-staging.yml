@@ -8,6 +8,7 @@ on:
       - fix-real-plan-builder-in-staging
       - surface-staging-checkout-errors
       - real-questionnaire-test-checkout
+      - test-purchase-recovery-code
       - main
     paths:
       - "backend/**"

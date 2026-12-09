@@ -3,6 +3,7 @@ import LeanPlanPersonalizer from '../dist/personalization-v1.js';
 import LeanPlanDetails from '../dist/plan-details.js';
 import {sandboxPage,DUMMY_SECRET,DUMMY_TOKEN} from './sandbox-page.mjs';
 import {stagingIntakeHTML} from './staging-intake-page.mjs';
+import {recoveryPage} from './recovery-page.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
   randomAccessToken,sha256Hex,verifyCheckoutSignature,
@@ -81,6 +82,14 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     const url=new URL(request.url);
     const route=url.pathname.replace(/\/+$/,'') || '/';
     const testReady=enabled(env,url,sandboxHostname);
+    if(route==='/sandbox-recover' && request.method==='GET'){
+      if(!testReady)return fail(503,'sandbox_not_ready');
+      return new Response(recoveryPage(),{status:200,headers:{
+        ...headers,'Content-Type':'text/html; charset=utf-8',
+        'X-Frame-Options':'DENY',
+        'Referrer-Policy':'no-referrer'
+      }});
+    }
     if(route==='/sandbox-intake' && request.method==='GET'){
       if(!testReady)return fail(503,'sandbox_not_ready');
       return new Response(stagingIntakeHTML(),{status:200,headers:{
@@ -96,7 +105,7 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       }});
     }
     if(route==='/api/health' && request.method==='GET')
-      return reply({ok:true,service:'leanislaw-staging',revision:'questionnaire-sandbox-v4',
+      return reply({ok:true,service:'leanislaw-staging',revision:'recovery-sandbox-v5',
         testCheckoutReady:testReady,realPaymentsEnabled:false});
     if(!route.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):fail(404,'not_found');
