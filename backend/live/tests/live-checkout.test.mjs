@@ -88,6 +88,7 @@ const env={
   TURNSTILE_EXPECTED_HOSTNAME:'leanislaw.therealaarkay.workers.dev',
   TURNSTILE_EXPECTED_ACTION:'lean_checkout',
   TURNSTILE_SECRET:'real-secret-mocked-for-test',
+  TURNSTILE_SITE_KEY:'0x4AAAAA_MOCKED_PUBLIC_SITE_KEY',
   RAZORPAY_KEY_ID:'rzp_live_mocked_key',
   RAZORPAY_KEY_SECRET:'mock-only-razorpay-private-secret',
   RAZORPAY_WEBHOOK_SECRET:'mock-only-webhook-secret',
