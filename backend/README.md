@@ -20,6 +20,30 @@ The working website is unchanged. This folder is a **disabled, separate experime
 
 When checking Cloudflare deployment, compare the latest GitHub `main` commit with the most recent successful build for `leanislaw-staging` in Cloudflare → Workers & Pages → Deployments. The new `/api/health` route should return `revision: "sandbox-route-v2"`. If it returns a 404, the new Worker has not been deployed to that domain yet.
 
+## Manual recovery of saved TEST plans
+
+After a completed simulated payment, both the 10-step staging questionnaire
+and the original fictional-profile sandbox display a 64-character **private
+recovery code**. This is the same 256-bit random access token already issued
+after verification; no new database credentials or payment API are needed.
+
+A tester can copy the code, close the browser, then open
+`https://leanislaw-staging.therealaarkay.workers.dev/sandbox-recover`.
+The recovery page sends the code only in an HTTPS Authorization header to
+`GET /api/plans/me`, using the existing hashed token in D1. It retrieves
+the **original saved** test plan and downloads the same PDF without creating
+a new order, saving new questionnaire answers or charging again. An unknown
+token receives HTTP 401. Neither the recovery page nor the code is linked to
+the live Worker.
+
+The code is a **bearer secret**: anyone who obtains it can access that test
+plan. It is deliberately not placed in URLs, stored in browser localStorage
+or sent to an email service. Users must copy and retain it safely. Losing it
+still means losing access. This is a test-only proof of re-download, **not**
+a production customer identity/recovery system. Real use requires properly
+authenticated account recovery, consent, user deletion, refunds, abuse
+protection and a privacy review.
+
 ## Real 10-step questionnaire -> simulated INR 99 checkout
 
 The staging-only route `https://leanislaw-staging.therealaarkay.workers.dev/sandbox-intake`
@@ -37,8 +61,9 @@ no policy or consent flow for actual customer health data.
   Razorpay TEST order at the server-set price of INR 99.
 - On captured test payment, the server saves exactly one final plan to D1.
   The PDF is downloaded only from the saved, authenticated server response.
-- The access token stays in the tab's memory; reload loses access. Customer
-  recovery is not implemented.
+- The access token stays in the tab's memory. A tester can separately copy
+  the private test recovery code and later retrieve the exact saved plan.
+  Production customer recovery remains unimplemented.
 
 **Not production security:** the JavaScript fitness rules remain accessible
 as static scripts, and the original public website still provides a free
