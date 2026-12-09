@@ -80,6 +80,8 @@
       'This is the exact plan stored for the completed test purchase.';
     const buy=$(session.target,'[data-stage-pay]');
     if(buy)buy.disabled=true;
+    const recoveryField=$(area,'[data-stage-recovery-code]');
+    if(recoveryField && session.token)recoveryField.value=session.token;
     status('Razorpay test payment verified. One final plan saved in Cloudflare D1.');
     area.scrollIntoView({block:'nearest',behavior:'smooth'});
   }
@@ -212,8 +214,15 @@
       '<div class="v1-actions">'+
       '<button type="button" class="button dark-button" data-stage-pdf>Download saved test PDF</button>'+
       '<button type="button" class="button outline-button" data-stage-again>Re-check same saved plan</button>'+
+      '</div><div style="border:1px solid #ddd1d4;border-radius:6px;padding:15px;margin:18px 0">'+
+      '<h4>Keep your private test recovery code</h4>'+
+      '<p class="v1-subtle">Copy this code somewhere private. It acts like a password for this specific saved plan. Never share it. It will disappear if you refresh or close this tab.</p>'+
+      '<label for="stage-recovery-code" style="display:block;margin-bottom:6px">Your test recovery code</label>'+
+      '<input id="stage-recovery-code" data-stage-recovery-code type="text" readonly autocomplete="off" spellcheck="false" style="display:block;width:100%;font:13px monospace;max-width:100%;padding:12px;border:1px solid #cbbdc1;border-radius:5px;overflow-wrap:anywhere">'+
+      '<button type="button" class="button outline-button" data-stage-copy-code style="margin-top:10px">Copy recovery code</button>'+
+      '<p class="v1-subtle">To download it later, open <a href="/sandbox-recover">Recover saved test PDF</a> and paste your code. Recovery does not create a second plan or charge again.</p>'+
       '</div><p class="v1-subtle">Only the authenticated server-saved plan is downloadable. '+
-      'Your test access token lives in this tab only and is lost when reloaded.</p></section>'+
+      'The code is not stored by this browser and must be retained privately if you want access after refreshing.</p></section>'+
       '<section class="v1-part v1-boundary"><h3>Before any real launch</h3>'+
       '<p>Complete independent trainer and dietitian review, live-payment safeguards, '+
       'refund/dispute processing, and a secure way to recover a purchase. '+
@@ -230,6 +239,24 @@
         window.LeanPlanPDF.download(session.saved,'lean-is-law-test-questionnaire-plan.pdf');
         status('Downloaded the same verified saved test PDF.');
       }catch(error){status('Download unavailable: '+error.message);}
+    });
+    const copyCode=$(target,'[data-stage-copy-code]');
+    if(copyCode)copyCode.addEventListener('click',async()=>{
+      if(!session.token){status('No payment recovery code available.');return;}
+      try{
+        if(navigator.clipboard && navigator.clipboard.writeText){
+          await navigator.clipboard.writeText(session.token);
+          status('Private test recovery code copied. Store it somewhere safe, not in a public link.');
+        }else{
+          const field=$(target,'[data-stage-recovery-code]');
+          if(field){field.focus();field.select();}
+          status('Select and copy your recovery code manually, then store it privately.');
+        }
+      }catch{
+        const field=$(target,'[data-stage-recovery-code]');
+        if(field){field.focus();field.select();}
+        status('Clipboard unavailable. Your recovery code is selected for manual copying.');
+      }
     });
     const recheck=$(target,'[data-stage-again]');
     if(recheck)recheck.addEventListener('click',async()=>{
