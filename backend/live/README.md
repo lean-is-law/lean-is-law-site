@@ -21,12 +21,18 @@ approved, no customer should be asked to pay.
   HTTPS enforcement.
 - Real Cloudflare Turnstile Siteverify with exact production hostname
   and `lean_checkout` action. **Dummy test widgets will fail.**
+- Hashed-IP D1 order throttling (maximum 20 order attempts per hour per IP),
+  with daily scheduled cleanup; no raw IP address is stored in the table.
 - Razorpay checkout HMAC verification against the order ID in D1,
   followed by a separate captured-payment API lookup.
 - A D1 entitlement token stored only as its SHA-256 hash; one
   immutable `live_plans` row per `live_orders` payment.
 - Authenticated re-download of the **same saved plan**, not new content.
   Pausing new sales does not automatically remove old purchasers' access.
+- A separate `dist/live-checkout.html` real-purchase page and
+  `dist/live-recover.html` recovery page. The checkout page is fail-closed:
+  no questionnaire, Razorpay or customer-data scripts load unless the
+  backend status approves launch. The public website does not link to it.
 - Separate webhook secret for Razorpay's raw-body signed event
   verification, deduplicated by Razorpay event ID.
 - Confirmed refund/dispute updates block further plan retrieval,
@@ -64,6 +70,8 @@ Do not alter the existing root `wrangler.jsonc` or staging config.
   in a separate production Worker; never share or commit secret values.
 - Confirm capture/settlement settings, supported payment methods,
   fees/taxes and merchant legal name.
+- Create a high-entropy `ORDER_RATE_LIMIT_SALT` secret for hashed per-IP
+  abuse prevention; rate-limit support must be reviewed under expected traffic.
 - Create `leanislaw-orders-live` (NEW D1, **not** the existing test DB),
   then apply `schema/0001_live_checkout.sql` there only.
 - Create real Turnstile widget for the main site. Protect order creation
@@ -78,8 +86,10 @@ Do not alter the existing root `wrangler.jsonc` or staging config.
   duplicate checkout callbacks and lost browser connectivity.
 - Publish accurate business contact, Privacy Policy, Terms, Refund/
   Cancellation Policy, and other pages required by Razorpay or law.
-- Build the live customer checkout page and a secure delivery/recovery
-  experience, with a reliable support route for lost access.
+- Review the existing, currently disabled customer checkout/recovery pages
+  for accessibility and payment failures. Add identity-verified support for
+  lost access and payment interruptions. Do not rely solely on a manually
+  copied recovery code for a real paid consumer product.
 - Verify an approved plan library with a qualified exercise
   professional and registered dietitian. Do not mark `suitableForSale=true`
   until actual clinical/fitness content has been evaluated.
@@ -88,11 +98,13 @@ Do not alter the existing root `wrangler.jsonc` or staging config.
 
 The separate production Worker expects encrypted secrets:
 `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
-`RAZORPAY_WEBHOOK_SECRET`, `TURNSTILE_SECRET`.
+`RAZORPAY_WEBHOOK_SECRET`, `TURNSTILE_SECRET`,
+`ORDER_RATE_LIMIT_SALT`.
 Its public configuration includes
 `PUBLIC_ORIGIN=https://leanislaw.therealaarkay.workers.dev`,
 `TURNSTILE_EXPECTED_HOSTNAME=leanislaw.therealaarkay.workers.dev`,
-`TURNSTILE_EXPECTED_ACTION=lean_checkout`, and
+`TURNSTILE_EXPECTED_ACTION=lean_checkout`,
+`TURNSTILE_SITE_KEY=<your public production widget key>`, and
 `EXPECTED_WORKER_HOSTNAME=leanislaw-payments-live.therealaarkay.workers.dev`.
 
 The Live Worker is designed to be hosted on a separate workers.dev
@@ -110,7 +122,8 @@ do not copy the API key secret into frontend JavaScript.
 
 ### Automated tests
 
-Run `node backend/live/tests/live-checkout.test.mjs` with Node 22.
+Run `node backend/live/tests/live-checkout.test.mjs` and
+`node backend/live/tests/checkout-client.test.mjs` with Node 22.
 All payments, signed events, D1 operations and Turnstile responses are
 mocked. CI is intentionally offline; a separate sandbox acceptance
 test and a professional security review are needed before production.
