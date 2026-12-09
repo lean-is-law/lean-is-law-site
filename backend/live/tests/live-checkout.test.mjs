@@ -20,7 +20,7 @@ function syntheticApprovedModel(answers){
   };
 }
 class FakeDB{
-  constructor(){this.orders=new Map();this.plans=new Map();this.events=new Map();this.blocked=new Map();}
+  constructor(){this.orders=new Map();this.plans=new Map();this.events=new Map();this.blocked=new Map();this.limits=new Map();}
   prepare(sql){
     const db=this;
     return {bind(...a){return {
@@ -38,6 +38,19 @@ class FakeDB{
         throw Error('Unrecognized fake DB read '+sql);
       },
       async run(){
+        if(sql.startsWith('INSERT OR IGNORE INTO checkout_limits')){
+          if(!db.limits.has(a[0]))db.limits.set(a[0],{attempts:0,expires_at:a[1]});
+          return {meta:{changes:1}};
+        }
+        if(sql.startsWith('UPDATE checkout_limits SET attempts')){
+          const row=db.limits.get(a[0]);
+          if(!row||row.attempts>=20)return {meta:{changes:0}};
+          row.attempts++;return {meta:{changes:1}};
+        }
+        if(sql.startsWith('DELETE FROM checkout_limits')){
+          for(const [key,v] of db.limits)if(v.expires_at<a[0])db.limits.delete(key);
+          return {meta:{changes:1}};
+        }
         if(sql.startsWith('INSERT INTO live_orders')){
           assert.equal(a[2],9900);assert.equal(a[3],'INR');
           db.orders.set(a[0],{order_id:a[0],receipt:a[1],amount_paise:a[2],
@@ -89,6 +102,7 @@ const env={
   TURNSTILE_EXPECTED_ACTION:'lean_checkout',
   TURNSTILE_SECRET:'real-secret-mocked-for-test',
   TURNSTILE_SITE_KEY:'0x4AAAAA_MOCKED_PUBLIC_SITE_KEY',
+  ORDER_RATE_LIMIT_SALT:'mock-only-checkout-rate-limiter-secret-not-real',
   RAZORPAY_KEY_ID:'rzp_live_mocked_key',
   RAZORPAY_KEY_SECRET:'mock-only-razorpay-private-secret',
   RAZORPAY_WEBHOOK_SECRET:'mock-only-webhook-secret',
@@ -128,7 +142,8 @@ const app=createLiveApp({
   fetcher:fakeFetch,cryptoAPI:webcrypto,build:syntheticApprovedModel,clock:()=>123456
 });
 function req(method,path,body,origin=site,options={}){
-  const h={...(origin?{Origin:origin}:{}),...options};
+  const h={...(origin?{Origin:origin}:{}),
+    'cf-connecting-ip':'203.0.113.77',...options};
   if(body!==undefined)h['Content-Type']='application/json';
   return new Request(host+path,{method,headers:h,
     body:body===undefined?undefined:JSON.stringify(body)});
@@ -278,4 +293,14 @@ const realResponse=await actualApp.fetch(req('POST','/api/orders',
   {answers:realInput,turnstileToken:'legitimate-turnstile-token'}),env);
 assert.equal(realResponse.status,422,
   'Current experimental fitness engine must not be allowed to charge real money');
-console.log('PASS: real-key-only gates, exact-origin CORS, real Turnstile action, fixed INR99, verified capture, one immutable plan, post-pause recovery, signed refund revocation and no-sales with unreviewed content.');
+const limitEnv={...env,DB:new FakeDB()};
+for(let i=0;i<20;i++){
+  const accepted=await call('POST','/api/orders',body,site,limitEnv);
+  assert.equal(accepted.status,201);
+}
+const throttled=await call('POST','/api/orders',body,site,limitEnv);
+assert.equal(throttled.status,429);
+assert.equal(throttled.error,'too_many_checkout_attempts');
+assert.equal(limitEnv.DB.limits.size,1);
+
+console.log('PASS: real-key-only gates, exact-origin CORS, real Turnstile action, fixed INR99, verified capture, one immutable plan, post-pause recovery, signed refund revocation and rate-limited checkout and no-sales with unreviewed content.');
