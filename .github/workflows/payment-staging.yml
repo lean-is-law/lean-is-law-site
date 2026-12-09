@@ -3,6 +3,8 @@ on:
   push:
     branches:
       - payment-entitlements-staging
+      - sandbox-razorpay-checkout-flow
+      - main
     paths:
       - "backend/**"
       - ".github/workflows/payment-staging.yml"
