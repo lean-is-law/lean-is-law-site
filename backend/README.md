@@ -20,6 +20,33 @@ The working website is unchanged. This folder is a **disabled, separate experime
 
 When checking Cloudflare deployment, compare the latest GitHub `main` commit with the most recent successful build for `leanislaw-staging` in Cloudflare → Workers & Pages → Deployments. The new `/api/health` route should return `revision: "sandbox-route-v2"`. If it returns a 404, the new Worker has not been deployed to that domain yet.
 
+## Real 10-step questionnaire -> simulated INR 99 checkout
+
+The staging-only route `https://leanislaw-staging.therealaarkay.workers.dev/sandbox-intake`
+now uses the same ten-step questions and validation as the main website.
+Use **fictional answers only**. This is an unreviewed development product, with
+no policy or consent flow for actual customer health data.
+
+- `backend/staging-intake-page.mjs` serves a staging-only copy of the real
+  questionnaire without the public free-plan renderer.
+- `dist/app.js` includes a conditional `window.LEAN_STAGING_ONLY` hook.
+  The public questionnaire retains its existing preview; staging passes the
+  exact form answers to `dist/staging-checkout.js` instead.
+- The staging client does a preliminary suitability check and uses an official
+  Cloudflare dummy test widget. The server validates the form and creates a
+  Razorpay TEST order at the server-set price of INR 99.
+- On captured test payment, the server saves exactly one final plan to D1.
+  The PDF is downloaded only from the saved, authenticated server response.
+- The access token stays in the tab's memory; reload loses access. Customer
+  recovery is not implemented.
+
+**Not production security:** the JavaScript fitness rules remain accessible
+as static scripts, and the original public website still provides a free
+*demonstration* PDF. For launch, replace the public full-plan demonstration
+with a protected flow, add refunds/dispute handling, durable recovery,
+expert fitness and nutrition reviews, real bot protection, privacy policy
+and rate limiting. No real payments are enabled by this work.
+
 ## Razorpay sandbox checkout test — no real money
 
 An isolated test page now lives at `https://leanislaw-staging.therealaarkay.workers.dev/sandbox`.
