@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {createApp} from '../worker.mjs';
+import {DUMMY_TOKEN} from '../sandbox-page.mjs';
 import {
   AMOUNT_PAISE,checkoutSignature,sha256Hex,randomAccessToken,
   capturedPaymentMatches,isReadyForPaidOrder
@@ -72,7 +73,7 @@ let latestOrder='';
 const paymentId='pay_test12345678901234';
 const providerFetch=async (url,options={})=>{
   if(url.includes('turnstile/v0/siteverify'))
-    return Response.json({success:true,hostname:'staging.example'});
+    return Response.json({success:true,hostname:'example.com'});
   if(url.endsWith('/orders')){
     const body=JSON.parse(options.body);
     assert.equal(body.amount,AMOUNT_PAISE);
@@ -92,10 +93,10 @@ const env={
   DB:new FakeDB(),RAZORPAY_KEY_ID:'rzp_test_mock',
   RAZORPAY_KEY_SECRET:'mock-secret-not-real',
   TURNSTILE_SECRET:'mock-captcha-not-real',
-  PAYMENTS_ENABLED:'true',CONTENT_REVIEW_APPROVED:'true',
+  PAYMENTS_ENABLED:'false',CONTENT_REVIEW_APPROVED:'false',SANDBOX_CHECKOUT:'true',
   ASSETS:{fetch:async()=>new Response('Unchanged website')}
 };
-const app=createApp({fetcher:providerFetch,cryptoAPI:webcrypto,build,clock:()=>1000});
+const app=createApp({fetcher:providerFetch,cryptoAPI:webcrypto,build,clock:()=>1000,sandboxHostname:'staging.example'});
 function make(method,path,body,token=null){
   const headers={'origin':'https://staging.example'};
   if(body)headers['content-type']='application/json';
@@ -110,16 +111,39 @@ const send=async(method,path,body,token,environment=env)=>{
 };
 
 const disabled=await send('POST','/api/orders',
-  {answers:person,turnstileToken:'some-valid-test-token'},
-  null,{...env,PAYMENTS_ENABLED:'false'});
+  {answers:person,turnstileToken:DUMMY_TOKEN},
+  null,{...env,SANDBOX_CHECKOUT:'false'});
 assert.equal(disabled.status,503);
 assert.equal(env.DB.orders.size,0);
+const refusedLiveKey=await send('POST','/api/orders',
+  {answers:person,turnstileToken:DUMMY_TOKEN},null,
+  {...env,RAZORPAY_KEY_ID:'rzp_live_mock'});
+assert.equal(refusedLiveKey.status,503);
+const refusedLiveFlag=await send('POST','/api/orders',
+  {answers:person,turnstileToken:DUMMY_TOKEN},null,
+  {...env,PAYMENTS_ENABLED:'true'});
+assert.equal(refusedLiveFlag.status,503);
+const refusedProdReview=await send('POST','/api/orders',
+  {answers:person,turnstileToken:DUMMY_TOKEN},null,
+  {...env,CONTENT_REVIEW_APPROVED:'true'});
+assert.equal(refusedProdReview.status,503);
+const refusedWrongHostname=await app.fetch(
+  new Request('https://not-staging.example/api/orders',{method:'POST',
+    headers:{'content-type':'application/json'},body:JSON.stringify({answers:person,turnstileToken:DUMMY_TOKEN})}),env);
+assert.equal(refusedWrongHostname.status,503);
+assert.equal(env.DB.orders.size,0);
+const sandbox=await app.fetch(new Request('https://staging.example/sandbox'),env);
+assert.equal(sandbox.status,200);
+assert((await sandbox.text()).includes('Run ₹99 TEST checkout'));
+const badToken=await send('POST','/api/orders',
+  {answers:person,turnstileToken:'not-a-real-test-token'});
+assert.equal(badToken.status,403);
 const ineligible=await send('POST','/api/orders',
-  {answers:{...person,age:'16',goal:'active'},turnstileToken:'some-valid-test-token'});
+  {answers:{...person,age:'16',goal:'active'},turnstileToken:DUMMY_TOKEN});
 assert.equal(ineligible.status,422);
 assert.equal(env.DB.orders.size,0);
 const order=await send('POST','/api/orders',
-  {answers:person,turnstileToken:'some-valid-test-token',amount:1});
+  {answers:person,turnstileToken:DUMMY_TOKEN,amount:1});
 assert.equal(order.status,201);
 assert.equal(order.amount,9900);
 assert.equal(env.DB.orders.size,1);
@@ -179,4 +203,4 @@ assert.deepEqual(retrieve.plan,first.plan);
 assert.equal(await send('GET','/api/plans/me').then(r=>r.status),401);
 assert.equal(capturedPaymentMatches({id:paymentId,order_id:order.order_id,
   amount:9900,currency:'INR',captured:true,status:'captured',amount_refunded:100},order.order_id),false);
-console.log('PASS: server-set price, refused unsafe profiles, fake payment, wrong amount/currency, altered answers, duplicate finalization, authenticated re-download.');
+console.log('PASS: staging-only guard, no live key/flags, Turnstile token validation, server-set price, fake payment, wrong amount/currency, altered answers, duplicate finalization, authenticated re-download.');
