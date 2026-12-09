@@ -249,6 +249,26 @@ assert.equal(realAgain.status,200);
 assert.equal(realAgain.already_finalized,true);
 assert.equal(actualEnv.DB.plans.size,1);
 
+// A staging provider failure should expose only a safe phase identifier.
+const failingApp=createApp({
+  fetcher:async(url,options)=>{
+    if(String(url).includes('/v1/orders'))return new Response('',{status:503});
+    return providerFetch(url,options);
+  },
+  cryptoAPI:webcrypto,
+  clock:()=>1000,
+  sandboxHostname:'staging.example'
+});
+const failureResp=await failingApp.fetch(
+  make('POST','/api/orders',{answers:person,turnstileToken:DUMMY_TOKEN}),
+  {...env,DB:new FakeDB()}
+);
+const failureBody=await failureResp.json();
+assert.equal(failureResp.status,503);
+assert.equal(failureBody.error,'temporarily_unavailable');
+assert.equal(failureBody.stage,'razorpay_order_create');
+assert(!JSON.stringify(failureBody).includes('mock-secret-not-real'));
+
 console.log('PASS: real Worker imports produce purchase order and one immutable saved plan.');
 
 console.log('PASS: staging-only guard, no live key/flags, Turnstile token validation, server-set price, fake payment, wrong amount/currency, altered answers, duplicate finalization, authenticated re-download.');
