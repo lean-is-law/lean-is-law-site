@@ -1,0 +1,204 @@
+'use strict';
+/*
+ * REAL checkout UI, not activated in the website by default.
+ * Only live-checkout-loader.js can enable it after /api/status reports READY.
+ */
+(function(){
+  const cfg=window.LEAN_LIVE_CONFIG;
+  const q=(root,key)=>root?.querySelector(key)||null;
+  let session=null;
+  function safe(s){return String(s??'').replace(/[&<>"']/g,
+    x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[x]));}
+  function say(s){const box=q(session?.target,'[data-pay-status]');if(box)box.textContent=s;}
+  async function api(path,body,token){
+    if(!cfg||!/^https:\/\//.test(cfg.apiBase))throw Error('Checkout not configured');
+    const response=await fetch(cfg.apiBase+path,{
+      mode:'cors',credentials:'omit',cache:'no-store',
+      method:body?'POST':'GET',
+      headers:{...(body?{'Content-Type':'application/json'}:{}),
+        ...(token?{'Authorization':'Bearer '+token}:{})},
+      ...(body?{body:JSON.stringify(body)}:{})
+    });
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||('Server error '+response.status));
+    return data;
+  }
+  function potentialCandidate(answers){
+    try{
+      const model=window.LeanPlanDetails.enrich(
+        window.LeanPlanPersonalizer.build(answers));
+      const p=model.profile||{};
+      return model.status==='draft' &&
+        model.details?.suitableForSale===true &&
+        p.age>=18&&p.age<65&&p.limitations==='none'&&
+        p.allergyStatus==='none'&&!p.allergies&&!p.avoid &&
+        p.equipment!=='other';
+    }catch{return false;}
+  }
+  async function paid(current,payload){
+    if(session!==current)return;
+    try{
+      say('Validating Razorpay signature and captured payment with the server…');
+      const proof=await api('/api/orders/verify',{
+        razorpay_payment_id:payload.razorpay_payment_id,
+        razorpay_order_id:payload.razorpay_order_id,
+        razorpay_signature:payload.razorpay_signature
+      });
+      if(session!==current)return;
+      current.token=proof.access_token;
+      say('Payment captured. Saving your one final plan…');
+      const data=await api('/api/plans/finalize',{answers:current.answers},current.token);
+      if(session!==current)return;
+      saved(current,data.plan);
+    }catch{
+      if(session===current)say(
+        'Payment confirmation or plan finalisation is incomplete. '+
+        'Do not pay again automatically. Contact support with your Razorpay payment reference.');
+    }finally{if(session===current)current.busy=false;}
+  }
+  function saved(current,model){
+    if(session!==current)return;
+    current.plan=model;
+    const panel=q(current.target,'[data-pay-saved]');
+    if(!panel)return;
+    panel.hidden=false;
+    const summary=q(panel,'[data-pay-summary]');
+    if(summary)summary.textContent=
+      'Your saved purchase contains '+(model.workout?.schedule||[]).length+
+      ' activity days and '+(model.food?.days||[]).length+
+      ' days of meal ideas.';
+    const codeField=q(panel,'[data-pay-code]');
+    if(codeField)codeField.value=current.token||'';
+    const pay=q(current.target,'[data-pay-pay]');
+    if(pay)pay.disabled=true;
+    say('Payment verified and one final plan saved. Keep your private recovery code.');
+  }
+  async function pay(current){
+    if(session!==current||current.busy||current.plan)return;
+    if(!q(current.target,'[data-pay-consent]')?.checked){
+      say('Read and accept the Terms, Privacy Policy and Refund Policy before paying.');
+      return;
+    }
+    if(!window.Razorpay){say('Secure checkout did not load. Please refresh.');return;}
+    const token=window.turnstile?.getResponse?.(current.widgetId);
+    if(!token){say('Complete the verification challenge to continue.');return;}
+    current.busy=true;
+    const btn=q(current.target,'[data-pay-pay]');if(btn)btn.disabled=true;
+    try{
+      say('Creating a secure ₹99 order on the server…');
+      const order=await api('/api/orders',{answers:current.answers,turnstileToken:token});
+      if(session!==current)return;
+      if(!order.razorpay_key_id?.startsWith('rzp_live_')||
+        order.amount!==9900||order.currency!=='INR')
+        throw Error('Checkout could not confirm the correct amount');
+      const checkout=new window.Razorpay({
+        key:order.razorpay_key_id,
+        order_id:order.order_id,
+        amount:order.amount,
+        currency:order.currency,
+        name:'Lean is Law',
+        description:'One personalised workout and nutrition plan',
+        theme:{color:'#e42d48'},
+        handler:response=>paid(current,response),
+        modal:{ondismiss:()=>{
+          if(session===current && !current.token && !current.plan){
+            current.busy=false;if(btn)btn.disabled=false;
+            say('Checkout closed. No new plan has been issued.');
+          }
+        }}
+      });
+      checkout.on('payment.failed',()=>{
+        if(session===current){
+          current.busy=false;if(btn)btn.disabled=false;
+          say('Payment was not completed. Please review the Razorpay result before retrying.');
+        }
+      });
+      checkout.open();
+      say('Secure Razorpay Live Mode checkout opened. Check the amount before paying.');
+    }catch{
+      if(session===current){
+        current.busy=false;if(btn)btn.disabled=false;
+        say('Checkout could not start. No payment was initiated. Please try again or contact support.');
+      }
+    }
+  }
+  function challenge(current,retries=0){
+    if(session!==current)return;
+    const holder=q(current.target,'[data-pay-turnstile]');
+    if(!holder)return;
+    if(window.turnstile?.render){
+      try{
+        current.widgetId=window.turnstile.render(holder,{
+          sitekey:cfg.turnstileSiteKey,
+          action:'lean_checkout',
+          callback:()=>{if(session===current)say('Verification complete. Ready for checkout.');},
+          'expired-callback':()=>{if(session===current)say('Verification expired. Complete it again.');}
+        });
+      }catch{say('Verification could not start. Refresh the page.');}
+    }else if(retries<50)setTimeout(()=>challenge(current,retries+1),200);
+    else say('Verification could not load. Check your browser settings.');
+  }
+  function start(target,answers){
+    if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy)return;
+    const current={target,answers:Object.freeze({...answers}),
+      token:null,plan:null,widgetId:null,busy:false};
+    session=current;
+    const eligible=potentialCandidate(current.answers);
+    target.innerHTML='<div class="v1-layout">'+
+      '<div class="v1-hero"><p class="v1-kicker">LEAN IS LAW / SECURE PAYMENT</p>'+
+      '<h2 tabindex="-1" data-outline-heading>Your plan, after one verified purchase.</h2>'+
+      '<p>One-time payment: ₹99. Your personal plan is generated after verified payment.</p></div>'+
+      '<section class="v1-part"><h3>Your checkout details</h3>'+
+      '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(answers.goal)+'</span>'+
+      '<span><strong>Equipment:</strong> '+safe(answers.equipment)+'</span>'+
+      '<span><strong>Days:</strong> '+safe(answers.days)+'</span>'+
+      '<span><strong>Diet:</strong> '+safe(answers.diet)+'</span></div>'+
+      (eligible?'<p>The server will check these answers again before creating an order. No amount can be changed in the browser.</p>'+
+      '<label style="display:block;margin:20px 0"><input type="checkbox" data-pay-consent> '+
+      'I have read the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
+      '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
+      '<a href="/refund-policy.html" target="_blank" rel="noopener">Refund Policy</a>.</label>'+
+      '<div data-pay-turnstile></div>'+
+      '<button class="primary-button" type="button" data-pay-pay>Pay ₹99 securely</button>':
+      '<p>This profile needs individual review. No payment can be started for it.</p>')+
+      '<p role="status" aria-live="polite" data-pay-status>'+
+        (eligible?'Verification is loading.':'No payment started.')+'</p></section>'+
+      '<section class="v1-part" data-pay-saved hidden>'+
+      '<h3>Payment confirmed — one plan saved</h3><p data-pay-summary></p>'+
+      '<button type="button" class="primary-button" data-pay-pdf>Download purchased PDF</button>'+
+      '<button type="button" class="secondary-button" data-pay-recheck>Re-check this saved plan</button>'+
+      '<h4>Your private recovery code</h4>'+
+      '<p>Keep this code somewhere private. Anyone with it can retrieve your saved plan. '+
+      'The code is not stored in your browser and is lost on refresh.</p>'+
+      '<input type="text" data-pay-code readonly autocomplete="off" spellcheck="false" '+
+      'style="width:100%;padding:12px;font-family:monospace;border:1px solid #bbb">'+
+      '<button type="button" class="secondary-button" data-pay-copy>Copy private code</button>'+
+      '<p><a href="/live-recover.html">Recover this plan later</a> using your saved code.</p></section>'+
+      '<button type="button" id="back-to-profile" class="secondary-button">Back to answers</button>'+
+      '</div>';
+    q(target,'[data-pay-pay]')?.addEventListener('click',()=>pay(current));
+    q(target,'[data-pay-pdf]')?.addEventListener('click',()=>{
+      if(!current.plan)return say('No verified saved plan available.');
+      try{
+        window.LeanPlanPDF.download(current.plan,'lean-is-law-purchased-plan.pdf');
+        say('Downloaded your purchased plan.');
+      }catch{say('The PDF is temporarily unavailable. Your purchase remains saved. Use your recovery code to return later.');}
+    });
+    q(target,'[data-pay-recheck]')?.addEventListener('click',async()=>{
+      try{
+        if(!current.token)throw Error('Missing private code');
+        const response=await api('/api/plans/me',null,current.token);
+        saved(current,response.plan);
+      }catch{say('Could not retrieve the stored plan. Please use recovery or contact support.');}
+    });
+    q(target,'[data-pay-copy]')?.addEventListener('click',async()=>{
+      if(!current.token)return;
+      const field=q(target,'[data-pay-code]');
+      try{await navigator.clipboard.writeText(current.token);
+        say('Private recovery code copied. Store it safely.');}
+      catch{field?.select();say('Select and copy the highlighted code manually.');}
+    });
+    if(eligible)challenge(current);
+  }
+  window.LeanPurchaseLive=Object.freeze({start});
+})();

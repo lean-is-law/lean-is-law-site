@@ -155,7 +155,7 @@ function showError(error) {
 function completedMarkup() {
   return `<div class="complete-intro"><div class="completion-symbol" aria-hidden="true">✓</div><p class="complete-kicker">Your answers, together</p>${heading('Ready to build your draft.','The plan builder combines your answers using our prepared content and rules. You can explore the result or check your profile below.')}</div>`+
     `<div class="completion-note"><strong>Built from your choices.</strong><br>Experience, available time, equipment and food preferences shape the draft. It is a working example for review, not a finished paid plan.</div>`+
-    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">${window.LEAN_STAGING_ONLY?'Continue to ₹99 TEST checkout':'Build my personalised plan draft'}</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print sample answers</button></div>`+
+    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">${window.LEAN_LIVE_CHECKOUT?'Continue to secure ₹99 checkout':window.LEAN_STAGING_ONLY?'Continue to ₹99 TEST checkout':'Build my personalised plan draft'}</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print sample answers</button></div>`+
     youthNote()+olderNote()+
     (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>The sample includes a possible health or activity limitation. It would need review before a live plan could be offered.</div>`:'')+
     reviewMarkup(false)+`<button type="button" class="clear-button" id="clear-profile">Start a new sample</button><section class="plan-container" id="inline-plan" aria-label="Personalised plan draft" hidden></section>`;
@@ -207,6 +207,17 @@ document.addEventListener('click',event=>{
   const edit=event.target.closest('[data-edit]');
   if(edit){editSnapshot={...answers};currentStep=Number(edit.dataset.edit);finished=false;render(true);return;}
   if(event.target.closest('#view-outline')){const target=$('inline-plan');target.hidden=false;
+    if(window.LEAN_LIVE_CHECKOUT){
+      if(window.LeanPurchaseLive && typeof window.LeanPurchaseLive.start==='function'){
+        window.LeanPurchaseLive.start(target,{...answers});
+      }else{
+        target.innerHTML='<h2 tabindex="-1" data-outline-heading>Checkout unavailable</h2><p>No payment was started. Please return to the homepage.</p>';
+      }
+      document.body.classList.add('showing-outline');
+      target.querySelector('[data-outline-heading]').focus({preventScroll:true});
+      target.scrollIntoView({block:'start'});
+      return;
+    }
     if(window.LEAN_STAGING_ONLY){
       if(window.LeanPurchaseTest && typeof window.LeanPurchaseTest.start==='function'){
         window.LeanPurchaseTest.start(target,{...answers});
