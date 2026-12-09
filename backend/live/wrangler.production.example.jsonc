@@ -1,0 +1,31 @@
+{
+  "name": "leanislaw-payments-live",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "main": "./live-worker.mjs",
+  "assets": {
+    "directory": "../../dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "leanislaw-orders-live",
+      "database_id": "CREATE_SEPARATE_PRODUCTION_D1_DATABASE_UUID",
+      "migrations_dir": "schema"
+    }
+  ],
+  "vars": {
+    "LIVE_PAYMENTS_ENABLED": "false",
+    "CONTENT_REVIEW_APPROVED": "false",
+    "POLICY_PAGES_PUBLISHED": "false",
+    "SECURITY_REVIEW_APPROVED": "false",
+    "FULFILMENT_READY": "false",
+    "PUBLIC_ORIGIN": "https://leanislaw.therealaarkay.workers.dev",
+    "TURNSTILE_EXPECTED_HOSTNAME": "leanislaw.therealaarkay.workers.dev",
+    "TURNSTILE_EXPECTED_ACTION": "lean_checkout",
+    "APPROVED_RULES_VERSION": "NO_APPROVED_MODEL_YET"
+  }
+}
