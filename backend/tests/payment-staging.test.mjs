@@ -135,6 +135,18 @@ assert.equal(env.DB.orders.size,0);
 const sandbox=await app.fetch(new Request('https://staging.example/sandbox'),env);
 assert.equal(sandbox.status,200);
 assert((await sandbox.text()).includes('Run ₹99 TEST checkout'));
+const sandboxSlash=await app.fetch(new Request('https://staging.example/sandbox/'),env);
+assert.equal(sandboxSlash.status,200);
+assert((await sandboxSlash.text()).includes('Run ₹99 TEST checkout'));
+const health=await send('GET','/api/health');
+assert.equal(health.status,200);
+assert.equal(health.service,'leanislaw-staging');
+assert.equal(health.revision,'sandbox-route-v2');
+assert.equal(health.realPaymentsEnabled,false);
+assert.equal(health.testCheckoutReady,true);
+const disabledHealth=await send('GET','/api/health',null,null,{...env,SANDBOX_CHECKOUT:'false'});
+assert.equal(disabledHealth.status,200);
+assert.equal(disabledHealth.testCheckoutReady,false);
 const badToken=await send('POST','/api/orders',
   {answers:person,turnstileToken:'not-a-real-test-token'});
 assert.equal(badToken.status,403);
