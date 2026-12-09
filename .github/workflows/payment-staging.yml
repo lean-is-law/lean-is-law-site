@@ -4,6 +4,7 @@ on:
     branches:
       - payment-entitlements-staging
       - sandbox-razorpay-checkout-flow
+      - fix-sandbox-route-health-check
       - main
     paths:
       - "backend/**"
