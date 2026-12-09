@@ -34,6 +34,7 @@ function releaseReady(e){
     typeof e.RAZORPAY_WEBHOOK_SECRET==='string' && e.RAZORPAY_WEBHOOK_SECRET.length>0 &&
     typeof e.TURNSTILE_SECRET==='string' && e.TURNSTILE_SECRET.length>0 &&
     typeof e.TURNSTILE_SITE_KEY==='string' && e.TURNSTILE_SITE_KEY.length>0 &&
+    typeof e.ORDER_RATE_LIMIT_SALT==='string' && e.ORDER_RATE_LIMIT_SALT.length>=24 &&
     e.TURNSTILE_EXPECTED_ACTION==='lean_checkout' &&
     isHTTPSOrigin(e.PUBLIC_ORIGIN) &&
     new URL(e.PUBLIC_ORIGIN).hostname===e.TURNSTILE_EXPECTED_HOSTNAME &&
@@ -112,6 +113,20 @@ async function turnstileValid(request,env,fetcher,token){
   return result?.success===true &&
     result.hostname===env.TURNSTILE_EXPECTED_HOSTNAME &&
     result.action===env.TURNSTILE_EXPECTED_ACTION;
+}
+async function orderAllowed(request,env,cryptoAPI,clock){
+  const ip=request.headers.get('cf-connecting-ip')||'';
+  // A real Cloudflare request must carry a valid client IP.
+  if(!/^[0-9a-fA-F:.]{3,70}$/.test(ip))return false;
+  const bucket=Math.floor(clock()/3600000);
+  const hash=await sha256Hex(env.ORDER_RATE_LIMIT_SALT+'|'+ip+'|'+bucket,cryptoAPI);
+  await env.DB.prepare(
+    'INSERT OR IGNORE INTO checkout_limits(bucket_key,attempts,expires_at) VALUES(?,0,?)'
+  ).bind(hash,(bucket+2)*3600000).run();
+  const increment=await env.DB.prepare(
+    'UPDATE checkout_limits SET attempts=attempts+1 WHERE bucket_key=? AND attempts<20'
+  ).bind(hash).run();
+  return increment.meta?.changes===1;
 }
 async function razorpay(env,fetcher,method,resource,payload){
   const response=await fetcher('https://api.razorpay.com/v1/'+resource,{
@@ -265,6 +280,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           return no(403,'challenge_failed');
         const model=build(input.answers);
         if(!validApprovedModel(model,env))return no(422,'profile_needs_review');
+        if(!await orderAllowed(request,env,cryptoAPI,clock))
+          return no(429,'too_many_checkout_attempts');
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
         const receipt=createCheckoutReceipt(cryptoAPI);
         const order=await razorpay(env,fetcher,'POST','orders',{
@@ -343,4 +360,13 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
   }};
 }
-export default createLiveApp();
+const liveApp=createLiveApp();
+export default {
+  fetch(request,env){return liveApp.fetch(request,env);},
+  // Daily maintenance: discard expired one-hour rate-limit counters.
+  async scheduled(_controller,env){
+    if(env?.DB)await env.DB.prepare(
+      'DELETE FROM checkout_limits WHERE expires_at<?'
+    ).bind(Date.now()).run();
+  }
+};
