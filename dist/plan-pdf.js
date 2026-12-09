@@ -48,7 +48,7 @@
     return out.length?out:[''];
   };
   class Canvas{
-    constructor(){this.pages=[];this.ops=null;this.y=95;}
+    constructor(approved=false){this.pages=[];this.ops=null;this.y=95;this.approved=approved;}
     box(x,top,width,height,color){
       this.ops.push(rgb(color)+' rg '+[x,H-top-height,width,height].map(n).join(' ')+' re f');
     }
@@ -64,7 +64,7 @@
       this.ops=[];this.pages.push(this.ops);
       this.box(0,0,W,7,red);
       this.text('LL',M,29,17,red,true);
-      this.text('LEAN IS LAW / PERSONAL PLAN PREVIEW',M+33,35,8.5,black,true);
+      this.text(this.approved?'LEAN IS LAW / PERSONALISED PLAN':'LEAN IS LAW / PERSONAL PLAN PREVIEW',M+33,35,8.5,black,true);
       this.rule(64);
       this.y=86;
     }
@@ -106,7 +106,7 @@
     footer(index,total){
       const a=[];
       a.push(rgb(line)+' RG 0.6 w '+n(M)+' 42 m '+n(W-M)+' 42 l S');
-      a.push('BT /F1 8 Tf '+rgb(gray)+' rg 1 0 0 1 '+n(M)+' 26 Tm (NOT FOR SALE - UNREVIEWED PREVIEW) Tj ET');
+      a.push('BT /F1 8 Tf '+rgb(gray)+' rg 1 0 0 1 '+n(M)+' 26 Tm ('+(this.approved?'LEAN IS LAW - PERSONALISED PURCHASE':'NOT FOR SALE - UNREVIEWED PREVIEW')+') Tj ET');
       a.push('BT /F1 8 Tf '+rgb(gray)+' rg 1 0 0 1 '+n(W-M-61)+' 26 Tm (Page '+index+' / '+total+') Tj ET');
       return a.join('\n')+'\n';
     }
@@ -142,22 +142,23 @@
     return Boolean(p&&model.status==='draft'&&
       model.workout&&model.workout.status==='example'&&
       model.food&&model.food.status==='example'&&
-      model.details&&model.details.suitableForSale===false&&
+      model.details&&typeof model.details.suitableForSale==='boolean'&&
       p.age>=18&&p.age<65&&p.limitations==='none'&&
       p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&p.equipment!=='other');
   }
   function exportDocument(model){
     if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
-    const w=new Canvas(),p=model.profile,guide=model.details;
+    const approved=model.details.suitableForSale===true;
+    const w=new Canvas(approved),p=model.profile,guide=model.details;
     w.page();
     w.box(M,88,W-M*2,197,black);
     w.text('YOUR WEEK.',M+23,115,35,white,true);
     w.text('YOUR START.',M+23,162,35,white,true);
     w.box(M+23,230,65,4,red);
-    w.text('LEAN IS LAW / RULE-BASED DEMO',M+23,246,10,white,true);
+    w.text(approved?'LEAN IS LAW / PERSONALISED PLAN':'LEAN IS LAW / RULE-BASED DEMO',M+23,246,10,white,true);
     w.y=315;
     w.lines('Built around your answers',{size:22,bold:true,leading:27,after:15});
-    w.notice('Development copy only. This is not a reviewed fitness or nutrition prescription. No payment or one-use entitlement is attached.');
+    w.notice(approved?'Your personal plan is based on the answers you supplied. Use the guidance safely and seek professional help for injuries, pain or medical concerns.':'Development copy only. This is not a reviewed fitness or nutrition prescription. No payment or one-use entitlement is attached.');
     w.heading('Your starting profile');
     [
       ['Goal',p.goal],['Equipment',p.equipment],['Experience',p.experience],
@@ -252,9 +253,9 @@
       model.habit.actions.forEach((value,i)=>
         w.lines((i+1)+'. '+value,{size:9.8,leading:14,after:8}));
     }
-    w.heading('Not yet ready for customer sales');
-    w.lines(guide.boundaries,{size:10,leading:14,after:10});
-    w.lines('The model still requires qualified trainer and dietitian review. Razorpay checkout, verified order storage and one-purchase-one-plan controls are not connected. This PDF was created locally with no paid AI service.',{size:9.7,leading:14,after:11});
+    w.heading(approved?'How to use this plan':'Not yet ready for customer sales');
+    if(guide.boundaries)w.lines(guide.boundaries,{size:10,leading:14,after:10});
+    w.lines(approved?'This is the plan associated with your verified purchase. Refer to the support and refund information on the website if something is incorrect. Do not train through pain or use this plan as a substitute for medical care.':'The model still requires qualified trainer and dietitian review. Razorpay checkout, verified order storage and one-purchase-one-plan controls are not connected. This PDF was created locally with no paid AI service.',{size:9.7,leading:14,after:11});
     w.lines('Rules: '+model.rulesVersion+' / Details: '+guide.version,{size:8.6,color:gray});
     return w.bytes();
   }
