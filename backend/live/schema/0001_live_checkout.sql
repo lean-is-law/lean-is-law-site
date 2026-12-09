@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS live_plans (
   plan_json TEXT NOT NULL,
   created_at INTEGER NOT NULL
 );
+-- Records confirmed refunds/disputes, including those that arrive before
+-- checkout verification associates a payment ID with an order.
+CREATE TABLE IF NOT EXISTS blocked_payments (
+  payment_id TEXT PRIMARY KEY,
+  reason TEXT NOT NULL CHECK(reason IN ('refund','dispute')),
+  created_at INTEGER NOT NULL
+);
 -- Unique Razorpay event_id enforces webhook replay idempotency.
 -- processed_at remains NULL if processing failed; Razorpay can retry.
 CREATE TABLE IF NOT EXISTS razorpay_webhook_events (
