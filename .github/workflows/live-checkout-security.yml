@@ -7,6 +7,9 @@ on:
     paths:
       - "backend/live/**"
       - "backend/payment-core.mjs"
+      - "dist/app.js"
+      - "dist/plan-pdf.js"
+      - "dist/live-*"
       - ".github/workflows/live-checkout-security.yml"
   workflow_dispatch:
 jobs:
@@ -21,4 +24,8 @@ jobs:
         with:
           node-version: "22"
       - name: Test with mocked Razorpay, Turnstile and D1
-        run: node backend/live/tests/live-checkout.test.mjs
+        run: |
+          node backend/live/tests/live-checkout.test.mjs
+          node backend/live/tests/checkout-client.test.mjs
+          node tests/pdf-preview.test.js
+          node backend/tests/payment-staging.test.mjs
