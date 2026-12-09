@@ -14,6 +14,12 @@ The working website is unchanged. This folder is a **disabled, separate experime
 - A paid buyer can retrieve the **same saved** plan. They cannot alter one answer and generate another plan using that purchase.
 - Nothing requires a paid AI or a PDF-generation API.
 
+## Routing and deployment verification
+
+`/sandbox` and `/sandbox/` both serve the staging checkout. The staging Worker is configured to run its script first and forwards ordinary website file requests to the `ASSETS` binding. `/api/health` returns a public, non-secret staging version marker and whether test checkout is ready. It never activates or charges live payments.
+
+When checking Cloudflare deployment, compare the latest GitHub `main` commit with the most recent successful build for `leanislaw-staging` in Cloudflare → Workers & Pages → Deployments. The new `/api/health` route should return `revision: "sandbox-route-v2"`. If it returns a 404, the new Worker has not been deployed to that domain yet.
+
 ## Razorpay sandbox checkout test — no real money
 
 An isolated test page now lives at `https://leanislaw-staging.therealaarkay.workers.dev/sandbox`.

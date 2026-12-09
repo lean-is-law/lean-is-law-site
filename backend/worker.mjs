@@ -76,7 +76,8 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
   build=planForAnswers,clock=()=>Date.now(),
   sandboxHostname='leanislaw-staging.therealaarkay.workers.dev'}={}){
   return {async fetch(request,env){
-    const url=new URL(request.url),route=url.pathname;
+    const url=new URL(request.url);
+    const route=url.pathname.replace(/\/+$/,'') || '/';
     const testReady=enabled(env,url,sandboxHostname);
     if(route==='/sandbox' && request.method==='GET'){
       if(!testReady)return fail(503,'sandbox_not_ready');
@@ -85,6 +86,9 @@ export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         'X-Frame-Options':'DENY'
       }});
     }
+    if(route==='/api/health' && request.method==='GET')
+      return reply({ok:true,service:'leanislaw-staging',revision:'sandbox-route-v2',
+        testCheckoutReady:testReady,realPaymentsEnabled:false});
     if(!route.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):fail(404,'not_found');
     // The real checkout flags MUST stay off. Only the dummy-test sandbox runs.
