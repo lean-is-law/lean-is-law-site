@@ -2,6 +2,7 @@
 import '../dist/plan-engine.js';
 import '../dist/personalization-v1.js';
 import '../dist/plan-details.js';
+import {sandboxPage,DUMMY_SECRET,DUMMY_TOKEN} from './sandbox-page.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
   randomAccessToken,sha256Hex,verifyCheckoutSignature,
@@ -11,8 +12,13 @@ import {
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
 const reply=(o,s=200)=>Response.json(o,{status:s,headers});
 const fail=(s,e)=>reply({ok:false,error:e},s);
-const enabled=e=>Boolean(e.DB&&e.RAZORPAY_KEY_ID&&e.RAZORPAY_KEY_SECRET&&
-  e.TURNSTILE_SECRET&&e.PAYMENTS_ENABLED==='true'&&e.CONTENT_REVIEW_APPROVED==='true');
+// No live payment code path exists. Test payments are possible ONLY in the
+// explicitly named staging hostname and ONLY with Razorpay test credentials.
+const enabled=(e,url,hostname)=>Boolean(e.DB && typeof e.RAZORPAY_KEY_ID==='string' &&
+  e.RAZORPAY_KEY_ID.startsWith('rzp_test_') && typeof e.RAZORPAY_KEY_SECRET==='string' &&
+  e.RAZORPAY_KEY_SECRET.length>0 && e.SANDBOX_CHECKOUT==='true' &&
+  e.PAYMENTS_ENABLED==='false' && e.CONTENT_REVIEW_APPROVED==='false' &&
+  url.protocol==='https:' && url.hostname===hostname);
 
 async function readJSON(req,max=14000){
   if(!req.headers.get('content-type')?.includes('application/json')||
@@ -31,13 +37,15 @@ const bearer=req=>/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('authorization
 async function checkTurnstile(token,req,env,fetcher){
   if(typeof token!=='string'||token.length<12||token.length>2048)return false;
   const form=new FormData();
-  form.set('secret',env.TURNSTILE_SECRET);form.set('response',token);
+  if(token!==DUMMY_TOKEN)return false;
+  form.set('secret',DUMMY_SECRET);form.set('response',token);
   const ip=req.headers.get('cf-connecting-ip');if(ip)form.set('remoteip',ip);
   const response=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',
     {method:'POST',body:form});
   if(!response.ok)return false;
   const result=await response.json();
-  return result.success===true && result.hostname===new URL(req.url).hostname;
+  // Cloudflare's official dummy keys always report example.com.
+  return result.success===true && result.hostname==='example.com';
 }
 async function provider(env,fetcher,method,resource,payload){
   const response=await fetcher('https://api.razorpay.com/v1/'+resource,{
@@ -65,13 +73,22 @@ async function readSavedPlan(env,id){
 }
 
 export function createApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
-  build=planForAnswers,clock=()=>Date.now()}={}){
+  build=planForAnswers,clock=()=>Date.now(),
+  sandboxHostname='leanislaw-staging.therealaarkay.workers.dev'}={}){
   return {async fetch(request,env){
     const url=new URL(request.url),route=url.pathname;
+    const testReady=enabled(env,url,sandboxHostname);
+    if(route==='/sandbox' && request.method==='GET'){
+      if(!testReady)return fail(503,'sandbox_not_ready');
+      return new Response(sandboxPage(),{status:200,headers:{
+        ...headers,'Content-Type':'text/html; charset=utf-8',
+        'X-Frame-Options':'DENY'
+      }});
+    }
     if(!route.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):fail(404,'not_found');
-    // Both flags default OFF and cannot be enabled from Pages CMS.
-    if(!enabled(env))return fail(503,'checkout_disabled');
+    // The real checkout flags MUST stay off. Only the dummy-test sandbox runs.
+    if(!testReady)return fail(503,'checkout_disabled');
     const origin=request.headers.get('origin');
     if(origin&&origin!==url.origin)return fail(403,'cross_origin');
     try{
