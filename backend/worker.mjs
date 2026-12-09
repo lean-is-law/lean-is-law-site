@@ -1,7 +1,6 @@
 /* STAGING ONLY. Never referenced by the current live wrangler.jsonc. */
-import '../dist/plan-engine.js';
-import '../dist/personalization-v1.js';
-import '../dist/plan-details.js';
+import LeanPlanPersonalizer from '../dist/personalization-v1.js';
+import LeanPlanDetails from '../dist/plan-details.js';
 import {sandboxPage,DUMMY_SECRET,DUMMY_TOKEN} from './sandbox-page.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
@@ -30,7 +29,9 @@ async function readJSON(req,max=14000){
 }
 function planForAnswers(answers){
   if(!answers||typeof answers!=='object'||Array.isArray(answers))return null;
-  const model=globalThis.LeanPlanDetails.enrich(globalThis.LeanPlanPersonalizer.build(answers));
+  // CommonJS-style plan modules must be used via imports, not window/globalThis.
+  // Wrangler bundles their module.exports; it does not populate the browser globals.
+  const model=LeanPlanDetails.enrich(LeanPlanPersonalizer.build(answers));
   return isReadyForPaidOrder(model)?model:null;
 }
 const bearer=req=>/^Bearer ([a-f0-9]{64})$/i.exec(req.headers.get('authorization')||'')?.[1]?.toLowerCase();
