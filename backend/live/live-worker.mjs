@@ -210,6 +210,9 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
   build=approvedModel,clock=()=>Date.now()}={}){
   return {async fetch(request,env){
     const url=new URL(request.url);
+    // This service must never run in place of the existing public or test Workers.
+    if(url.hostname!==env.EXPECTED_WORKER_HOSTNAME ||
+      url.protocol!=='https:')return error(503,'wrong_worker_host');
     const path=url.pathname.replace(/\/+$/,'')||'/';
     const allowedOrigin=isHTTPSOrigin(env.PUBLIC_ORIGIN)?env.PUBLIC_ORIGIN:null;
     const incomingOrigin=request.headers.get('origin');
