@@ -33,6 +33,8 @@ function releaseReady(e){
     typeof e.RAZORPAY_KEY_SECRET==='string' && e.RAZORPAY_KEY_SECRET.length>0 &&
     typeof e.RAZORPAY_WEBHOOK_SECRET==='string' && e.RAZORPAY_WEBHOOK_SECRET.length>0 &&
     typeof e.TURNSTILE_SECRET==='string' && e.TURNSTILE_SECRET.length>0 &&
+    typeof e.TURNSTILE_SITE_KEY==='string' && e.TURNSTILE_SITE_KEY.length>0 &&
+    e.TURNSTILE_EXPECTED_ACTION==='lean_checkout' &&
     isHTTPSOrigin(e.PUBLIC_ORIGIN) &&
     new URL(e.PUBLIC_ORIGIN).hostname===e.TURNSTILE_EXPECTED_HOSTNAME &&
     typeof e.APPROVED_RULES_VERSION==='string' &&
@@ -224,7 +226,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
     if(path==='/api/status'&&request.method==='GET')
       return respond({ok:true,checkoutReady:releaseReady(env),
-        activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY},
+        activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY,
+        turnstileSiteKey:releaseReady(env)?env.TURNSTILE_SITE_KEY:null},
         200,sameOrigin?allowedOrigin:null);
     if(!path.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):error(404,'not_found');
