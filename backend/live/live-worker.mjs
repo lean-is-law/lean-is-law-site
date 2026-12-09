@@ -237,7 +237,18 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
     // Refuse browser mutations without the exact approved website Origin.
     if(!sameOrigin)return error(403,'origin_not_allowed');
-    if(!releaseReady(env))return error(503,'checkout_not_enabled',allowedOrigin);
+    // Checkout can be paused without taking away paid buyers' plan access.
+    // Existing verified purchases may still be finalized while the content
+    // remains approved and the fulfillment system remains operational.
+    const isOrderVerify=path==='/api/orders/verify' && request.method==='POST';
+    const isPlanRead=path==='/api/plans/me' && request.method==='GET';
+    const isPlanFinalize=path==='/api/plans/finalize' && request.method==='POST';
+    const readyForThisRoute=isPlanRead ? Boolean(env.DB) :
+      isOrderVerify ? webhookReady(env) :
+      isPlanFinalize ? Boolean(env.DB&&env.FULFILMENT_READY==='true' &&
+        env.CONTENT_REVIEW_APPROVED==='true') :
+      releaseReady(env);
+    if(!readyForThisRoute)return error(503,'checkout_not_enabled',allowedOrigin);
     const ok=(x,status=200)=>respond(x,status,allowedOrigin);
     const no=(status,reason)=>error(status,reason,allowedOrigin);
     try{
