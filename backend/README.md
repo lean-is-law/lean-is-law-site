@@ -14,6 +14,23 @@ The working website is unchanged. This folder is a **disabled, separate experime
 - A paid buyer can retrieve the **same saved** plan. They cannot alter one answer and generate another plan using that purchase.
 - Nothing requires a paid AI or a PDF-generation API.
 
+## Razorpay sandbox checkout test — no real money
+
+An isolated test page now lives at `https://leanislaw-staging.therealaarkay.workers.dev/sandbox`.
+
+- It uses fictional sample profiles. It is **not** connected to actual paid customer intake.
+- It loads Razorpay's official checkout in **Test Mode**, and the Cloudflare Turnstile *official dummy test widget*.
+- The server accepts the test purchase flow only on the exact staging hostname, with a `rzp_test_` Key ID, `SANDBOX_CHECKOUT=true`, and **both live-launch flags set to false**.
+- The official dummy Turnstile tokens verify using Cloudflare's published test secret; the dummy Siteverify response identifies hostname `example.com`. The dummy key pair is unsuitable for production and provides **no real bot protection**. Use real Turnstile credentials plus proper rate limiting for a future live release.
+- The backend then validates the Razorpay signature and checks a captured, exact-₹99 INR test payment. It issues a temporary in-memory token and saves one immutable plan per test order in D1.
+- The browser downloads a PDF generated from **the saved plan returned by the authenticated API**, not from new questionnaire answers.
+- The access token is deliberately lost when the tab reloads. User account recovery, retention and refund handling are not implemented.
+- Razorpay checkout may show test payment methods; **do not use real banking information**.
+
+This is a sandbox build only: the main site's `wrangler.jsonc` is unchanged and the real checkout path remains disabled. The only newly enabled action is simulated payment testing on `leanislaw-staging`.
+
+Cloudflare official test keys: https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+
 ## Database binding configured
 
 The Cloudflare D1 test database **leanislaw-orders-test** is now referenced in
@@ -27,8 +44,9 @@ Both staging flags remain false, so even a staged deployment will refuse orders.
 
 ## Deliberate launch barriers
 
-The independent actual staging configuration `backend/wrangler.staging.jsonc` has both
+The staging configuration `backend/wrangler.staging.jsonc` retains both
 `PAYMENTS_ENABLED=false` and `CONTENT_REVIEW_APPROVED=false`.
+`SANDBOX_CHECKOUT=true` permits only simulated Razorpay test payments with explicit safety checks.
 Never set these to true for a real customer yet.
 
 The existing root `wrangler.jsonc` has **not been changed**. GitHub-to-Cloudflare deployments continue using only your existing static website, so this code cannot charge a user.
