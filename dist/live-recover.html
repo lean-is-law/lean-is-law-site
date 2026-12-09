@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#171113">
+<title>Lean is Law | Recover your purchased plan</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.6 Arial,sans-serif;background:#161113;color:#f7f2f3;margin:0}
+main{max-width:760px;margin:auto;padding:38px 22px 75px}h1{font-size:clamp(30px,5vw,50px);line-height:1.07}
+a{color:#ffb6c2}.red{color:#ff576b}.card{padding:27px;border:1px solid #604651;background:#251c20;border-radius:12px;margin:24px 0}
+label{display:block;margin:12px 0 6px}input{width:100%;padding:14px;border-radius:7px;border:1px solid #886875;font:14px monospace;background:#100b0e;color:#fff}
+button{background:#df2c45;color:white;border:0;border-radius:7px;padding:14px 18px;font-size:15px;font-weight:bold;margin:17px 0;cursor:pointer}
+button:disabled{opacity:.5}p{color:#dcccd1}small{color:#bcafb2}#status{border:1px dashed #876471;padding:12px;border-radius:7px}
+</style><script src="/plan-pdf.js?v=2" defer></script></head>
+<body><main>
+<strong>LEAN <span class="red">IS LAW.</span></strong>
+<h1>Download your saved plan.</h1>
+<p>Already paid? Enter the private recovery code shown after your successful checkout. We retrieve the <strong>same</strong> saved plan. No second purchase is needed.</p>
+<div class="card">
+<form id="restore" autocomplete="off">
+<label for="code">Private 64-character recovery code</label>
+<input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="64" required>
+<button id="lookup" type="submit">Find my saved plan</button>
+</form>
+<p id="status" role="status" aria-live="polite">Your code remains private to this request; it is not saved in browser storage.</p>
+</div>
+<div class="card" id="result" hidden>
+<h2>Saved purchase found</h2><p id="summary"></p>
+<button id="download" type="button">Download the same PDF</button>
+</div>
+<p><small>Treat your recovery code like a password. Anyone who has it can download this plan. Do not share it publicly. If you lost the code, please contact the support method listed on the website; a separate identity-verified recovery process is required.</small></p>
+<p><a href="/">Back to Lean is Law</a></p>
+</main>
+<script>
+(function(){
+'use strict';
+const base='https://leanislaw-payments-live.therealaarkay.workers.dev';
+const $=id=>document.getElementById(id);
+let saved=null,busy=false;
+const say=text=>$('status').textContent=text;
+$('restore').addEventListener('submit',async e=>{
+  e.preventDefault();if(busy)return;
+  const token=$('code').value.trim().toLowerCase();
+  if(!/^[a-f0-9]{64}$/.test(token)){
+    say('Enter the full 64-character code given after your payment.');return;
+  }
+  saved=null;$('result').hidden=true;busy=true;$('lookup').disabled=true;
+  try{
+    const resp=await fetch(base+'/api/plans/me',{mode:'cors',credentials:'omit',
+      headers:{Authorization:'Bearer '+token},cache:'no-store'});
+    const data=await resp.json();
+    if(!resp.ok){
+      say(resp.status===401?'Code not recognized. Verify it was copied correctly.':
+        'Purchase lookup is temporarily unavailable. Please try again.');
+      return;
+    }
+    if(!data.plan?.workout || !data.plan?.food)throw Error('Incomplete result');
+    saved=data.plan;$('code').value='';
+    $('summary').textContent=
+      'This purchase contains '+saved.workout.schedule.length+
+      ' planned activity days. Your PDF is ready to re-download.';
+    $('result').hidden=false;say('Saved plan found. No new payment was charged.');
+  }catch{say('Could not connect to the payment service. Please try again later.');}
+  finally{busy=false;$('lookup').disabled=false;}
+});
+$('download').addEventListener('click',()=>{
+  if(!saved){say('No saved plan retrieved yet.');return;}
+  try{window.LeanPlanPDF.download(saved,'lean-is-law-purchased-plan.pdf');
+    say('The same purchased PDF was downloaded.');}
+  catch{say('PDF generation unavailable. Your plan remains safely saved.');}
+});
+})();
+</script></body></html>
