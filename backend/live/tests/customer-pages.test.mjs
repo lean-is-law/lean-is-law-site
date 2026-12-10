@@ -35,7 +35,7 @@ assert(privacy.includes('deletion'));
 assert(privacy.includes('no automatic expiry'));
 const terms=file('terms.html');
 assert(terms.includes('email the purchased PDF as an attachment'));
-assert(terms.includes('No voluntary change-of-mind refunds'));
+assert(terms.includes('no voluntary change-of-mind refunds'));
 assert(terms.includes('Nothing in these terms excludes or limits liability'));
 assert(terms.includes('18–64 years old'));
 assert(terms.includes('₹99'));
