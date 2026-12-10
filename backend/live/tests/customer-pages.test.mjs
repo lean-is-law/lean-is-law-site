@@ -44,7 +44,7 @@ assert(price.includes('₹99'));
 assert(price.includes('no additional checkout processing charge'));
 assert(price.includes('email the same PDF attachment'));
 const refunds=file('refund-policy.html');
-assert(refunds.includes('No voluntary change-of-mind refunds once delivered'));
+assert(refunds.includes('No voluntary change-of-mind refunds after delivery'));
 assert(refunds.includes('Duplicate charges'));
 assert(refunds.includes('48 hours'));
 assert(refunds.includes('7 calendar days'));
