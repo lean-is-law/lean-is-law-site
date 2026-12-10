@@ -55,9 +55,21 @@ class FakeDB{
           assert.equal(a[2],9900);assert.equal(a[3],'INR');
           db.orders.set(a[0],{order_id:a[0],receipt:a[1],amount_paise:a[2],
             currency:a[3],profile_digest:a[4],created_at:a[5],
-            customer_email:a[6],payment_id:null,
+            customer_email:a[6],email_attempted_at:null,email_sent_at:null,payment_id:null,
             paid_at:null,token_hash:null,revoked_at:null});
           return {meta:{changes:1}};
+        }
+        if(sql.startsWith('UPDATE live_orders SET email_attempted_at')){
+          const o=db.orders.get(a[1]);
+          if(!o||o.email_sent_at||
+            (o.email_attempted_at!==null && o.email_attempted_at>=a[2]))
+            return {meta:{changes:0}};
+          o.email_attempted_at=a[0];return {meta:{changes:1}};
+        }
+        if(sql.startsWith('UPDATE live_orders SET email_sent_at')){
+          const o=db.orders.get(a[1]);
+          if(!o||o.email_sent_at)return {meta:{changes:0}};
+          o.email_sent_at=a[0];return {meta:{changes:1}};
         }
         if(sql.startsWith('UPDATE live_orders SET payment_id')){
           const o=db.orders.get(a[3]);
@@ -107,6 +119,9 @@ const env={
   RAZORPAY_KEY_ID:'rzp_live_mocked_key',
   RAZORPAY_KEY_SECRET:'mock-only-razorpay-private-secret',
   RAZORPAY_WEBHOOK_SECRET:'mock-only-webhook-secret',
+  EMAIL_WEBAPP_URL:'https://script.google.com/macros/s/mockwebapp123456789/exec',
+  EMAIL_BRIDGE_SECRET:'mock-only-gmail-bridge-secret-never-use-in-production',
+  EMAIL_DELIVERY_READY:'true',
   DB:new FakeDB(),APPROVED_RULES_VERSION:'reviewed-1.0.0',
   LIVE_PAYMENTS_ENABLED:'true',
   CONTENT_REVIEW_APPROVED:'true',
@@ -114,11 +129,27 @@ const env={
   SECURITY_REVIEW_APPROVED:'true',
   FULFILMENT_READY:'true'
 };
-const state={captured:false,refundAmount:0,providerRequests:0,turnstileAction:'lean_checkout'};
+const state={captured:false,refundAmount:0,providerRequests:0,mailSentCount:0,turnstileAction:'lean_checkout'};
 let sequence=0,createdOrder=null;
 const paymentId='pay_mock432109876543';
 async function fakeFetch(resource,options={}){
   state.providerRequests++;
+  if(resource.startsWith('https://script.google.com/macros/s/')){
+    assert.equal(options.method,'POST');
+    const {message,signature}=JSON.parse(options.body);
+    assert.equal(message.email,'buyer@example.com');
+    assert.equal(message.filename,'lean-is-law-purchased-plan.pdf');
+    assert.match(message.order_id,/^order_[A-Za-z0-9]{12,}$/);
+    assert.match(signature,/^[a-f0-9]{64}$/);
+    assert(Buffer.from(message.pdf_base64,'base64').toString('latin1').startsWith('%PDF-1.4'));
+    const key=await webcrypto.subtle.importKey('raw',new TextEncoder().encode(env.EMAIL_BRIDGE_SECRET),
+      {name:'HMAC',hash:'SHA-256'},false,['sign']);
+    const expected=Buffer.from(await webcrypto.subtle.sign('HMAC',key,
+      new TextEncoder().encode(JSON.stringify(message)))).toString('hex');
+    assert.equal(signature,expected);
+    state.mailSentCount++;
+    return Response.json({ok:true,order_id:message.order_id});
+  }
   if(resource.includes('turnstile/v0/siteverify')){
     return Response.json({success:true,
       hostname:'leanislaw.therealaarkay.workers.dev',action:state.turnstileAction});
@@ -156,6 +187,9 @@ async function call(method,path,body,origin=site,envOverride=env,headers={}){
 }
 const body={answers:fixture,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'};
 
+const disabledEmail=await call('GET','/api/status',undefined,site,
+  {...env,EMAIL_DELIVERY_READY:'false'});
+assert.equal(disabledEmail.checkoutReady,false);
 const status=await call('GET','/api/status');
 assert.equal(status.status,200);assert.equal(status.checkoutReady,true);
 assert.equal(status.amountPaise,9900);
@@ -238,10 +272,15 @@ assert.equal(env.DB.plans.size,0);
 const first=await call('POST','/api/plans/finalize',
   {answers:fixture},site,env,auth);
 assert.equal(first.status,200);assert.equal(env.DB.plans.size,1);
+assert.equal(first.emailDelivery,'sent');
+assert.equal(state.mailSentCount,1);
+assert(env.DB.orders.get(orderId).email_sent_at);
 const duplicate=await call('POST','/api/plans/finalize',
   {answers:{...fixture,diet:'vegan'}},site,env,auth);
 assert.equal(duplicate.status,200);
 assert.equal(duplicate.already_finalized,true);
+assert.equal(duplicate.emailDelivery,'sent');
+assert.equal(state.mailSentCount,1,'duplicate finalisation must not resend PDF');
 assert.deepEqual(duplicate.plan,first.plan);
 const read=await call('GET','/api/plans/me',undefined,site,env,auth);
 assert.equal(read.status,200);assert.deepEqual(read.plan,first.plan);
