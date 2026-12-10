@@ -4,6 +4,7 @@ on:
     branches:
       - production-payment-webhooks-foundation
       - customer-policy-pages-and-support-contact
+      - no-change-of-mind-digital-product-policy
       - main
     paths:
       - "backend/live/**"
