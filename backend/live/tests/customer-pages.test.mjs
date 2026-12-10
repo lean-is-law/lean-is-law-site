@@ -33,9 +33,17 @@ assert(price.includes('₹99 once'));
 assert(price.includes('not a recurring subscription'));
 assert(price.includes('No physical item is shipped'));
 const refunds=file('refund-policy.html');
-assert(refunds.includes('Refund eligibility and timing — to be finalised'));
-assert(refunds.includes('duplicate'));
+assert(refunds.includes('No change-of-mind refunds after digital delivery'));
+assert(refunds.includes('voluntary refunds for a change of mind'));
+assert(refunds.includes('This policy does not exclude rights or remedies'));
+assert(refunds.includes('Duplicate charges, non-delivery and defective service'));
+assert(refunds.includes('Refund handling and timelines — to be finalised'));
 assert(refunds.includes('partial refunds'));
+assert(refunds.includes('no-change-of-mind') || refunds.includes('no change-of-mind'));
+assert(file('terms.html').includes('voluntary change-of-mind refund'));
+assert(file('terms.html').includes('legally required remedy'));
+assert(file('pricing.html').includes('not be eligible for a change-of-mind refund'));
+assert(file('pricing.html').includes('does not affect applicable consumer rights'));
 
 for(const path of ['index.html','about-preview.html','sample-plan.html','start.html','live-checkout.html']){
   const html=file(path);
