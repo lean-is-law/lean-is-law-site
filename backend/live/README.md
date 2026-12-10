@@ -38,40 +38,47 @@ approved, no customer should be asked to pay.
   with the published customer policy before launch.
 - Mocked integration tests; no real transactions or stored credentials.
 
-## Production D1 selected (configuration only)
+## Production D1 configured (separate deployed Worker, checkout disabled)
 
 The new Cloudflare D1 database `leanislaw-orders-live` is now identified by
 `b40e647a-903b-4e68-9b5c-e3868c9bba2d` in
-`backend/live/wrangler.production.jsonc`. This **does not** deploy the
-production Worker, add secrets, initialize tables, or accept real charges.
+`backend/live/wrangler.production.jsonc`. The separate production Worker was deployed manually, live secrets were added by the owner, and the five application tables were confirmed in Cloudflare D1. This **does not** enable any real charges.
 The original `backend/live/wrangler.production.example.jsonc` is retained
 with its placeholder ID for future reference.
 
-**Database setup still needed:** apply the SQL in
-`backend/live/schema/0001_live_checkout.sql` to **only**
-`leanislaw-orders-live`. There should then be five application tables:
-`live_orders`, `live_plans`, `blocked_payments`,
-`checkout_limits`, and `razorpay_webhook_events`.
+**Database setup:** The original five tables were confirmed in `leanislaw-orders-live` only. Before using email collection and delivery, the owner must apply `backend/live/schema/0002_customer_email.sql` to **only** that live database, adding the customer email and delivery status columns.
 Do not apply this schema to `leanislaw-orders-test`.
 
-**Deployment is deliberately postponed:** the real Worker and live checkout
-must not be deployed or activated solely because the D1 ID is set. All
-launch flags remain false, and the fitness rules remain unapproved.
+**Deployed but not open for sales:** The separate real Worker exists, but the checkout must not be activated solely because it deploys. All payment flags remain false; email delivery setup and professional fitness content review are outstanding.
 
 ## Customer policy and support pages (10 December 2026)
 
-The verified customer-support email is `therealaarkay@gmail.com`.
-Pages added to the existing static public website:
+The individual merchant is **Rhythm Kumar**, operating Lean is Law from
+Sukapur, New Panvel, Maharashtra, India. Contact
+`therealaarkay@gmail.com` and `+91 8168532312`.
+The business owner confirmed KYC approval, India-only sales, no existing
+GST registration, ₹99 as the final cost for this particular product,
+48-hour complaint acknowledgement and a seven-day resolution target.
 
-- `/contact.html`: support email and current pre-launch service status.
-- `/pricing.html`: planned one-time INR 99 price, PDF delivery and eligibility limits.
-- `/privacy.html`: **DRAFT**, explicitly unapproved and noindex.
-- `/terms.html`: **DRAFT**, explicitly unapproved and noindex.
-- `/refund-policy.html`: **DRAFT**, explicitly unapproved and noindex.
+The website policy wording is now drafted in complete customer-facing form
+with an effective date rather than unfinished placeholders:
 
-The homepage, questionnaire, sample page, checkout and recovery page link to the relevant information. These draft pages **must not be considered the final policies** and must not be submitted as approved to Razorpay.
+- `/contact.html`: merchant, grievance contact and support.
+- `/pricing.html`: one-time ₹99 final total; download plus emailed PDF.
+- `/privacy.html`: questionnaire, order email, Cloudflare/Razorpay/Google
+  services, ongoing stored-plan access and privacy requests.
+- `/terms.html`: truthful health disclosure, supported 18–64 adult
+  profiles, allergy limitations, digital plan use and support.
+- `/refund-policy.html`: no voluntary change-of-mind refunds after
+  delivery; legally required exceptions, handling targets and disputes.
 
-Before customer sales, the merchant must confirm the legal business name matching KYC, operational contact details (including phone/address as required), the final no-change-of-mind refund terms with legally required exceptions and handling times, data retention and deletion periods, and the full payment/digital delivery terms. The final wording should receive appropriate professional review. Until then, `POLICY_PAGES_PUBLISHED=false` must remain in place.
+**Important:** Complete text is not the same as legal/compliance approval.
+A full, publishable business correspondence address (including any postal
+PIN required) has not been provided; the owner's description supplies
+only Sukapur, New Panvel. The merchant and qualified reviewer must
+confirm policy accuracy, provider-specific timelines and the product's
+fitness/nutrition risk disclosures. Keep `POLICY_PAGES_PUBLISHED=false`
+until this review and technical email testing are complete.
 
 ## Planned refund rule — no voluntary refunds for delivered digital plans
 
@@ -91,6 +98,23 @@ review this behavior before switching on real payments.
 
 `POLICY_PAGES_PUBLISHED=false` and `LIVE_PAYMENTS_ENABLED=false` remain
 unchanged. Do not use a blanket "no refunds under any circumstances" claim.
+
+## Emailing the actual purchased PDF
+
+The user has requested **automatic emailing of the finished PDF as an
+attachment**, plus the browser download and the recovery-code route.
+This is prepared in `backend/live/email-delivery.mjs` (signed bridge)
+and `backend/live/gmail-apps-script.gs` (authorised owner's Gmail),
+with customer email supplied through the paid checkout and retained
+against the Razorpay order. The production-only D1 migration
+`schema/0002_customer_email.sql` adds the required columns.
+
+No Gmail password is stored. The setup is in `EMAIL_SETUP.md`, including
+the new private Cloudflare variables `EMAIL_WEBAPP_URL` and
+`EMAIL_BRIDGE_SECRET`. The production flag `EMAIL_DELIVERY_READY=false`
+must remain off until credentials, database migration and controlled
+end-to-end delivery tests are completed. Order creation requires the
+email provider gate as well as all original release approvals.
 
 ## Guardrails (all initially OFF)
 
