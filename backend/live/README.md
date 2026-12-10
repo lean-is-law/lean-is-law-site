@@ -71,7 +71,26 @@ Pages added to the existing static public website:
 
 The homepage, questionnaire, sample page, checkout and recovery page link to the relevant information. These draft pages **must not be considered the final policies** and must not be submitted as approved to Razorpay.
 
-Before customer sales, the merchant must confirm the legal business name matching KYC, operational contact details (including phone/address as required), exact refund eligibility/window and handling times, data retention and deletion periods, and the full payment/digital delivery terms. The final wording should receive appropriate professional review. Until then, `POLICY_PAGES_PUBLISHED=false` must remain in place.
+Before customer sales, the merchant must confirm the legal business name matching KYC, operational contact details (including phone/address as required), the final no-change-of-mind refund terms with legally required exceptions and handling times, data retention and deletion periods, and the full payment/digital delivery terms. The final wording should receive appropriate professional review. Until then, `POLICY_PAGES_PUBLISHED=false` must remain in place.
+
+## Planned refund rule — no voluntary refunds for delivered digital plans
+
+The product owner's intended customer policy is **no change-of-mind refunds
+after successful delivery of the personalised PDF**. This is a one-time
+digital purchase, not a subscription. `dist/refund-policy.html`,
+`dist/terms.html` and `dist/pricing.html` use that wording.
+
+The policy explicitly preserves applicable consumer remedies for duplicate
+charges, non-delivery, defective/deficient service and material
+misrepresentation. Indian consumer/e-commerce protections cover digital
+products. The policy is **still a draft** pending legal and operational
+review; reimbursement procedures, complaint-handling service levels and
+payment-method refund processing timelines must be confirmed before launch.
+The current webhook code revokes the saved plan even for partial refunds;
+review this behavior before switching on real payments.
+
+`POLICY_PAGES_PUBLISHED=false` and `LIVE_PAYMENTS_ENABLED=false` remain
+unchanged. Do not use a blanket "no refunds under any circumstances" claim.
 
 ## Guardrails (all initially OFF)
 
