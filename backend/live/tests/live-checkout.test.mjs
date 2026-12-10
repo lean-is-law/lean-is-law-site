@@ -54,7 +54,8 @@ class FakeDB{
         if(sql.startsWith('INSERT INTO live_orders')){
           assert.equal(a[2],9900);assert.equal(a[3],'INR');
           db.orders.set(a[0],{order_id:a[0],receipt:a[1],amount_paise:a[2],
-            currency:a[3],profile_digest:a[4],created_at:a[5],payment_id:null,
+            currency:a[3],profile_digest:a[4],created_at:a[5],
+            customer_email:a[6],payment_id:null,
             paid_at:null,token_hash:null,revoked_at:null});
           return {meta:{changes:1}};
         }
@@ -153,7 +154,7 @@ async function call(method,path,body,origin=site,envOverride=env,headers={}){
   let data={};if(response.status!==204)data=await response.json();
   return {status:response.status,headers:response.headers,...data};
 }
-const body={answers:fixture,turnstileToken:'legitimate-turnstile-token'};
+const body={answers:fixture,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'};
 
 const status=await call('GET','/api/status');
 assert.equal(status.status,200);assert.equal(status.checkoutReady,true);
@@ -193,12 +194,20 @@ state.turnstileAction='wrong-action';
 bad=await call('POST','/api/orders',body);
 assert.equal(bad.status,403);
 state.turnstileAction='lean_checkout';
+bad=await call('POST','/api/orders',{answers:fixture,turnstileToken:body.turnstileToken},site,env,{});
+assert.equal(bad.status,400);
+assert.equal(bad.error,'invalid_customer_email');
+bad=await call('POST','/api/orders',{...body,email:'invalid@@example.com'},site,env,{});
+assert.equal(bad.status,400);
+bad=await call('POST','/api/orders',{...body,email:'test@example.com\nBcc:someone@example.com'},site,env,{});
+assert.equal(bad.status,400);
 bad=await call('POST','/api/orders',body,site,env,{});
 assert.equal(bad.status,201);
 assert.equal(bad.amount,9900);
 assert(bad.razorpay_key_id.startsWith('rzp_live_'));
 const orderId=bad.order_id;
 assert.equal(env.DB.orders.size,1);
+assert.equal(env.DB.orders.get(orderId).customer_email,'buyer@example.com');
 const model=syntheticApprovedModel(fixture);
 const fakeSign='0'.repeat(64);
 let payment=await call('POST','/api/orders/verify',{
@@ -290,7 +299,7 @@ const realInput={age:'28',limitations:'none',goal:'muscle',height:'175',
   equipmentOther:'',activity:'mixed',diet:'vegetarian',allergyStatus:'none',
   allergies:'',avoid:'',prep:'20',budget:'250',obstacle:'consistency'};
 const realResponse=await actualApp.fetch(req('POST','/api/orders',
-  {answers:realInput,turnstileToken:'legitimate-turnstile-token'}),env);
+  {answers:realInput,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'}),env);
 assert.equal(realResponse.status,422,
   'Current experimental fitness engine must not be allowed to charge real money');
 const limitEnv={...env,DB:new FakeDB()};
