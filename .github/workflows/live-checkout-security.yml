@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - production-payment-webhooks-foundation
+      - customer-policy-pages-and-support-contact
       - main
     paths:
       - "backend/live/**"
