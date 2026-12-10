@@ -38,7 +38,7 @@ assert(paid.includes('The two email addresses do not match'));
 assert(paid.includes("prefill:{email:current.email}"));
 assert(paid.includes("email:current.email,turnstileToken:token"));
 assert(paid.includes('maxlength="254"'));
-assert(paid.includes('No newsletters or marketing emails'));
+assert(paid.includes('No marketing emails'));
 assert(paid.includes('/terms.html'));
 assert(paid.includes('/privacy.html'));
 assert(paid.includes('/refund-policy.html'));
