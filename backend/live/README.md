@@ -1,9 +1,6 @@
-# Lean is Law — REAL-payment integration (NOT DEPLOYED)
+# Lean is Law — Real-payment infrastructure (DEPLOYED, CHECKOUT DISABLED)
 
-This directory prepares a **separate** Razorpay Live Mode payment backend.
-It is NOT the existing `leanislaw` website or the `leanislaw-staging`
-test backend. No real checkout is active. The public app and its tested
-Razorpay sandbox continue working.
+The separate Razorpay Live Mode API Worker has been deployed as `leanislaw-payments-live` on Cloudflare. It is NOT the existing `leanislaw` website or the `leanislaw-staging` test backend. Its checkout remains **disabled** (`checkoutReady:false`) because the real-product approval flags are off. The public website and tested Razorpay sandbox remain separate and functional.
 
 **Important distinction:** Code readiness is not product readiness.
 The existing fitness/rules library is explicitly unreviewed
@@ -61,12 +58,24 @@ Do not apply this schema to `leanislaw-orders-test`.
 must not be deployed or activated solely because the D1 ID is set. All
 launch flags remain false, and the fitness rules remain unapproved.
 
+## Customer policy and support pages (10 December 2026)
+
+The verified customer-support email is `therealaarkay@gmail.com`.
+Pages added to the existing static public website:
+
+- `/contact.html`: support email and current pre-launch service status.
+- `/pricing.html`: planned one-time INR 99 price, PDF delivery and eligibility limits.
+- `/privacy.html`: **DRAFT**, explicitly unapproved and noindex.
+- `/terms.html`: **DRAFT**, explicitly unapproved and noindex.
+- `/refund-policy.html`: **DRAFT**, explicitly unapproved and noindex.
+
+The homepage, questionnaire, sample page, checkout and recovery page link to the relevant information. These draft pages **must not be considered the final policies** and must not be submitted as approved to Razorpay.
+
+Before customer sales, the merchant must confirm the legal business name matching KYC, operational contact details (including phone/address as required), exact refund eligibility/window and handling times, data retention and deletion periods, and the full payment/digital delivery terms. The final wording should receive appropriate professional review. Until then, `POLICY_PAGES_PUBLISHED=false` must remain in place.
+
 ## Guardrails (all initially OFF)
 
-`backend/live/wrangler.production.example.jsonc` is an **unusable
-example**, intentionally missing a real production D1 database ID.
-Its payment-release flags are all `false`; its rules version is
-`NO_APPROVED_MODEL_YET`.
+`backend/live/wrangler.production.jsonc` now binds the separate live D1 database, which has the five application tables. The example config remains a placeholder reference. All payment-release flags are still `false`, and the rules version remains `NO_APPROVED_MODEL_YET`.
 
 This Worker can create an order only when all these conditions hold:
 1. A separate production D1 database is configured.
@@ -83,29 +92,23 @@ This Worker can create an order only when all these conditions hold:
 Setting the flags alone will NOT approve today's fitness generator.
 Do not alter the existing root `wrangler.jsonc` or staging config.
 
-## Integration still required before first REAL charge
+## Remaining checks before the first real charge
 
 ### Business and payment operations
-- Razorpay KYC/live account approval and live API keys, configured only
-  in a separate production Worker; never share or commit secret values.
+- Verify Razorpay KYC/live account approval. The live API keys, webhook secret and real Turnstile secret have been reported as saved in encrypted Cloudflare Worker settings; verify availability without exposing their values, and never share or commit secrets.
 - Confirm capture/settlement settings, supported payment methods,
   fees/taxes and merchant legal name.
-- Create a high-entropy `ORDER_RATE_LIMIT_SALT` secret for hashed per-IP
-  abuse prevention; rate-limit support must be reviewed under expected traffic.
-- Create `leanislaw-orders-live` (NEW D1, **not** the existing test DB),
-  then apply `schema/0001_live_checkout.sql` there only.
+- The operator reports adding `ORDER_RATE_LIMIT_SALT` as a Worker secret. Confirm it is configured and validate rate limiting under expected traffic.
+- The separate `leanislaw-orders-live` D1 database was created and the user confirmed all five tables exist. Check indexes and database binding after any change.
 - Create real Turnstile widget for the main site. Protect order creation
   with a provider rate limit and replay/abuse tests.
-- Register Razorpay Live Mode webhook
-  `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`
-  with a NEW, private webhook secret; subscribe to
-  `refund.processed`, `payment.refunded`, and
-  `payment.dispute.created`, as available.
+- The operator reports registering Razorpay's Live Mode webhook at
+  `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`.
+  Confirm the selected refund/dispute event types and receipt of a correctly signed delivery without leaking its secret.
 - Simulate and verify duplicate/out-of-order webhooks,
   full and partial refunds, disputed payments, customer cancellations,
   duplicate checkout callbacks and lost browser connectivity.
-- Publish accurate business contact, Privacy Policy, Terms, Refund/
-  Cancellation Policy, and other pages required by Razorpay or law.
+- Review and finalise the pre-launch Contact, Pricing, Privacy, Terms and Refund/Cancellation pages. Only Contact and Pricing are public information; the three policies remain explicitly labelled drafts and the publication flag stays off.
 - Review the existing, currently disabled customer checkout/recovery pages
   for accessibility and payment failures. Add identity-verified support for
   lost access and payment interruptions. Do not rely solely on a manually
