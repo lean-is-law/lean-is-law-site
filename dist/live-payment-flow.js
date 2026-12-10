@@ -50,6 +50,11 @@
       const data=await api('/api/plans/finalize',{answers:current.answers},current.token);
       if(session!==current)return;
       saved(current,data.plan);
+      say(data.emailDelivery==='sent'?
+        'Payment verified. Your PDF has been sent to '+current.email+
+        ' and is available to download here. Please check spam too.':
+        'Payment verified and your PDF is saved. Email delivery is pending; '+
+        'you can download it here now and use your recovery code later.');
     }catch{
       if(session===current)say(
         'Payment confirmation or plan finalisation is incomplete. '+
@@ -79,6 +84,15 @@
       say('Read and accept the Terms, Privacy Policy and Refund Policy before paying.');
       return;
     }
+    const email=q(current.target,'[data-pay-email]')?.value?.trim().toLowerCase()||'';
+    if(email.length>254||!/^\S+@\S+\.\S+$/.test(email)){
+      say('Enter a valid email address for your purchase and support.');return;
+    }
+    const confirmation=q(current.target,'[data-pay-email-confirm]')?.value?.trim().toLowerCase()||'';
+    if(email!==confirmation){
+      say('The two email addresses do not match. Check them before paying.');return;
+    }
+    current.email=email;
     if(!window.Razorpay){say('Secure checkout did not load. Please refresh.');return;}
     const token=window.turnstile?.getResponse?.(current.widgetId);
     if(!token){say('Complete the verification challenge to continue.');return;}
@@ -86,7 +100,7 @@
     const btn=q(current.target,'[data-pay-pay]');if(btn)btn.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
-      const order=await api('/api/orders',{answers:current.answers,turnstileToken:token});
+      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token});
       if(session!==current)return;
       if(!order.razorpay_key_id?.startsWith('rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
@@ -98,6 +112,7 @@
         currency:order.currency,
         name:'Lean is Law',
         description:'One personalised workout and nutrition plan',
+        prefill:{email:current.email},
         theme:{color:'#e42d48'},
         handler:response=>paid(current,response),
         modal:{ondismiss:()=>{
@@ -141,7 +156,7 @@
   function start(target,answers){
     if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy)return;
     const current={target,answers:Object.freeze({...answers}),
-      token:null,plan:null,widgetId:null,busy:false};
+      token:null,plan:null,widgetId:null,busy:false,email:null};
     session=current;
     const eligible=potentialCandidate(current.answers);
     target.innerHTML='<div class="v1-layout">'+
@@ -153,7 +168,15 @@
       '<span><strong>Equipment:</strong> '+safe(answers.equipment)+'</span>'+
       '<span><strong>Days:</strong> '+safe(answers.days)+'</span>'+
       '<span><strong>Diet:</strong> '+safe(answers.diet)+'</span></div>'+
-      (eligible?'<p>The server will check these answers again before creating an order. No amount can be changed in the browser.</p>'+
+      (eligible?'<p>The server will check these answers again before creating an order. ₹99 is your full checkout total, with no extra processing charges.</p>'+
+      '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for purchase support</label>'+
+      '<input id="lean-checkout-email" type="email" inputmode="email" autocomplete="email" required data-pay-email maxlength="254" placeholder="you@example.com" '+
+      'style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
+      '<label for="lean-checkout-email-confirm" style="display:block;margin:12px 0 8px;font-weight:700">Confirm email</label>'+
+      '<input id="lean-checkout-email-confirm" type="email" inputmode="email" required data-pay-email-confirm maxlength="254" '+
+      'placeholder="Enter your email again" style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
+      '<p>Your purchased PDF will be emailed here as an attachment after verified payment. '+
+      'Make sure this inbox belongs to you. We will also show your download immediately. No marketing emails.</p>'+
       '<label style="display:block;margin:20px 0"><input type="checkbox" data-pay-consent> '+
       'I have read the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+

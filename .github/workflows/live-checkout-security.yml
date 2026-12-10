@@ -5,6 +5,7 @@ on:
       - production-payment-webhooks-foundation
       - customer-policy-pages-and-support-contact
       - no-change-of-mind-digital-product-policy
+      - complete-customer-terms-and-email-checkout
       - main
     paths:
       - "backend/live/**"

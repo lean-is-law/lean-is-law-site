@@ -7,6 +7,7 @@
  */
 import Personalizer from '../../dist/personalization-v1.js';
 import Details from '../../dist/plan-details.js';
+import {mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
   checkoutSignature,constantTimeHexMatch,randomAccessToken,sha256Hex,
@@ -41,6 +42,7 @@ function releaseReady(e){
     typeof e.APPROVED_RULES_VERSION==='string' &&
     e.APPROVED_RULES_VERSION.length>0 &&
     e.APPROVED_RULES_VERSION!=='NO_APPROVED_MODEL_YET' &&
+    mailReady(e) &&
     e.LIVE_PAYMENTS_ENABLED==='true' &&
     e.CONTENT_REVIEW_APPROVED==='true' &&
     e.POLICY_PAGES_PUBLISHED==='true' &&
@@ -51,6 +53,11 @@ function webhookReady(e){
   return Boolean(e && e.DB && /^rzp_live_/.test(e.RAZORPAY_KEY_ID||'') &&
     typeof e.RAZORPAY_KEY_SECRET==='string'&& e.RAZORPAY_KEY_SECRET &&
     typeof e.RAZORPAY_WEBHOOK_SECRET==='string'&& e.RAZORPAY_WEBHOOK_SECRET);
+}
+function validCustomerEmail(value){
+  return typeof value==='string' && value.length>=5 && value.length<=254 &&
+    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) &&
+    !value.includes('..');
 }
 function validApprovedModel(model,env){
   const p=model?.profile;
@@ -155,6 +162,32 @@ async function readPlan(env,id){
   const row=await env.DB.prepare('SELECT plan_json FROM live_plans WHERE order_id=? LIMIT 1')
     .bind(id).first();
   return row?JSON.parse(row.plan_json):null;
+}
+async function emailSavedOrder(env,fetcher,cryptoAPI,clock,orderId,plan){
+  if(!mailReady(env))return 'not_configured';
+  const row=await env.DB.prepare(
+    'SELECT customer_email,email_sent_at,email_attempted_at FROM live_orders WHERE order_id=? LIMIT 1'
+  ).bind(orderId).first();
+  if(!row||!row.customer_email)return 'pending';
+  if(row.email_sent_at)return 'sent';
+  const now=clock();
+  // Allow retries after two minutes. Concurrent calls cannot both start a send.
+  const claimed=await env.DB.prepare(
+    'UPDATE live_orders SET email_attempted_at=? WHERE order_id=? AND email_sent_at IS NULL '+
+    'AND (email_attempted_at IS NULL OR email_attempted_at<?)'
+  ).bind(now,orderId,now-120000).run();
+  if(claimed.meta?.changes!==1)return 'pending';
+  try{
+    await deliverPurchasedPdf({env,fetcher,cryptoAPI,orderId,email:row.customer_email,plan});
+    await env.DB.prepare(
+      'UPDATE live_orders SET email_sent_at=? WHERE order_id=? AND email_sent_at IS NULL'
+    ).bind(clock(),orderId).run();
+    return 'sent';
+  }catch{
+    // Do not fail the customer's already-captured purchase or leak provider info.
+    // The saved plan remains downloadable; retry after the backoff interval.
+    return 'pending';
+  }
 }
 async function verifyWebhook(raw,signature,secret,cryptoAPI){
   if(!safeSignature(signature))return false;
@@ -276,6 +309,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       if(path==='/api/orders'&&request.method==='POST'){
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
+        const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
+        if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');
         const model=build(input.answers);
@@ -292,8 +327,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           order.currency!==CURRENCY||order.receipt!==receipt)
           throw Error('Bad order from payment provider');
         await env.DB.prepare(
-          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at) VALUES(?,?,?,?,?,?)'
-        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock()).run();
+          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at,customer_email) VALUES(?,?,?,?,?,?,?)'
+        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email).run();
         return ok({ok:true,order_id:order.id,
           amount:AMOUNT_PAISE,currency:CURRENCY,
           razorpay_key_id:env.RAZORPAY_KEY_ID},201);
@@ -331,7 +366,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const access=await tokenOrder(request,env,cryptoAPI);
         if(!access)return no(401,'access_required');
         const previous=await readPlan(env,access.order.order_id);
-        if(previous)return ok({ok:true,already_finalized:true,plan:previous});
+        if(previous)return ok({ok:true,already_finalized:true,plan:previous,
+          emailDelivery:await emailSavedOrder(env,fetcher,cryptoAPI,clock,access.order.order_id,previous)});
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
         const model=build(input.answers);
@@ -346,7 +382,9 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           'ON CONFLICT(order_id) DO NOTHING'
         ).bind(JSON.stringify(plan),clock(),access.order.order_id,access.hash).run();
         const persisted=await readPlan(env,access.order.order_id);
-        return persisted?ok({ok:true,plan:persisted}):no(409,'plan_not_saved');
+        return persisted?ok({ok:true,plan:persisted,
+          emailDelivery:await emailSavedOrder(env,fetcher,cryptoAPI,clock,access.order.order_id,persisted)
+        }):no(409,'plan_not_saved');
       }
       if(path==='/api/plans/me'&&request.method==='GET'){
         const access=await tokenOrder(request,env,cryptoAPI);
@@ -365,8 +403,24 @@ export default {
   fetch(request,env){return liveApp.fetch(request,env);},
   // Daily maintenance: discard expired one-hour rate-limit counters.
   async scheduled(_controller,env){
-    if(env?.DB)await env.DB.prepare(
-      'DELETE FROM checkout_limits WHERE expires_at<?'
-    ).bind(Date.now()).run();
+    if(!env?.DB)return;
+    await env.DB.prepare('DELETE FROM checkout_limits WHERE expires_at<?')
+      .bind(Date.now()).run();
+    // Retry successfully saved-but-not-yet-emailed purchases when provider
+    // quotas, transient errors or lost connections prevented first delivery.
+    if(!mailReady(env))return;
+    const due=await env.DB.prepare(
+      'SELECT o.order_id,p.plan_json FROM live_orders o JOIN live_plans p '+
+      'ON p.order_id=o.order_id WHERE o.paid_at IS NOT NULL '+
+      'AND o.revoked_at IS NULL AND o.email_sent_at IS NULL '+
+      'AND (o.email_attempted_at IS NULL OR o.email_attempted_at<?) '+
+      'ORDER BY o.created_at LIMIT 20'
+    ).bind(Date.now()-120000).all();
+    for(const row of due?.results||[]){
+      try{
+        await emailSavedOrder(env,fetch,globalThis.crypto,()=>Date.now(),
+          row.order_id,JSON.parse(row.plan_json));
+      }catch{/* Next scheduled retry, or customer support. */}
+    }
   }
 };

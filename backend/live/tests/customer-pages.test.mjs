@@ -1,69 +1,66 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
-const file=(path)=>readFileSync(new URL('../../../dist/'+path,import.meta.url),'utf8');
+const file=path=>readFileSync(new URL('../../../dist/'+path,import.meta.url),'utf8');
 const support='therealaarkay@gmail.com';
 const pages=['contact.html','pricing.html','privacy.html','terms.html','refund-policy.html'];
-
-for(const path of pages){
+for(const path of pages) {
   const html=file(path);
-  assert(html.startsWith('<!doctype html>'),path+' must be a complete webpage');
-  assert(html.includes('<main'),path+' needs a semantic main section');
-  assert(html.includes('href="mailto:'+support+'"'),path+' missing support email');
-  assert(html.includes('https://')===false || !html.includes('checkout.razorpay.com'),path+' must not start payments');
-  for(const target of pages)assert(html.includes('href="'+target+'"'),
-    path+' does not link to '+target);
+  assert(html.startsWith('<!doctype html>'),path+' needs complete HTML');
+  assert(html.includes('<main'),path+' needs main');
+  assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
+  assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
+  assert(html.includes('Effective 10 December 2026'),path+' missing effective date');
+  assert(html.includes('content="index,follow"'),path+' should be public-facing');
+  assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
+  for(const link of pages)assert(html.includes('href="'+link+'"'),path+' missing link '+link);
 }
-
-for(const path of ['privacy.html','terms.html','refund-policy.html']){
+for(const path of ['index.html','start.html','about-preview.html',
+                   'sample-plan.html','live-checkout.html','live-recover.html']) {
   const html=file(path);
-  assert(html.includes('Draft — not final customer terms'),
-    path+' must prominently identify itself as an unfinished draft');
-  assert(html.includes('content="noindex,nofollow"'),
-    path+' must not be indexed as an approved customer policy');
-  assert(html.includes('10 December 2026'),path+' needs its draft date');
+  assert(!html.includes('Privacy (draft)'));
+  assert(!html.includes('Terms (draft)'));
+  assert(!html.includes('Refunds (draft)'));
 }
 const contact=file('contact.html');
-assert(contact.includes('Email support'));
 assert(contact.includes(support));
-assert(contact.includes('No real customer payments')||
-  contact.includes('not currently collecting real customer payments'));
+assert(contact.includes('tel:+918168532312'));
+assert(contact.includes('48 hours'));
+assert(contact.includes('seven calendar days'));
+const privacy=file('privacy.html');
+assert(privacy.includes('Google Apps Script'));
+assert(privacy.includes('PDF attachment'));
+assert(privacy.includes('no known, suspected or uncertain food allergies'));
+assert(privacy.includes('deletion'));
+assert(privacy.includes('no automatic expiry'));
+const terms=file('terms.html');
+assert(terms.includes('email the purchased PDF as an attachment'));
+assert(terms.includes('no voluntary change-of-mind refunds'));
+assert(terms.includes('Nothing in these terms excludes or limits liability'));
+assert(terms.includes('18–64 years old'));
+assert(terms.includes('₹99'));
 const price=file('pricing.html');
-assert(price.includes('₹99 once'));
-assert(price.includes('not a recurring subscription'));
-assert(price.includes('No physical item is shipped'));
+assert(price.includes('₹99'));
+assert(price.includes('no additional checkout processing charge'));
+assert(price.includes('email the same PDF attachment'));
 const refunds=file('refund-policy.html');
-assert(refunds.includes('No change-of-mind refunds after digital delivery'));
-assert(refunds.includes('voluntary refunds for a change of mind'));
-assert(refunds.includes('This policy does not exclude rights or remedies'));
-assert(refunds.includes('Duplicate charges, non-delivery and defective service'));
-assert(refunds.includes('Refund handling and timelines — to be finalised'));
-assert(refunds.includes('partial refunds'));
-assert(refunds.includes('no-change-of-mind') || refunds.includes('no change-of-mind'));
-assert(file('terms.html').includes('voluntary change-of-mind refund'));
-assert(file('terms.html').includes('legally required remedy'));
-assert(file('pricing.html').includes('not be eligible for a change-of-mind refund'));
-assert(file('pricing.html').includes('does not affect applicable consumer rights'));
-
-for(const path of ['index.html','about-preview.html','sample-plan.html','start.html','live-checkout.html']){
-  const html=file(path);
-  for(const target of ['contact.html','privacy.html','terms.html','refund-policy.html']){
-    assert(html.includes('href="'+target+'"'),path+' missing '+target+' footer');
-  }
-}
-assert(file('index.html').includes('data-edit="footer_tagline"'),
-  'Keep Pages CMS footer editing available');
-assert(file('start.html').includes('src="app.js"'),
-  'Original public questionnaire must remain functional');
+assert(refunds.includes('No voluntary change-of-mind refunds after delivery'));
+assert(refunds.includes('Duplicate charges'));
+assert(refunds.includes('48 hours'));
+assert(refunds.includes('7 calendar days'));
+assert(refunds.includes('original payment method'));
+assert(refunds.includes('applicable statutory deadlines'));
+assert(file('index.html').includes('data-edit="footer_tagline"'));
+assert(file('start.html').includes('src="app.js"'));
 assert(file('live-payment-flow.js').includes('href="/privacy.html"'));
 assert(file('live-payment-flow.js').includes('href="/terms.html"'));
 assert(file('live-payment-flow.js').includes('href="/refund-policy.html"'));
 assert(file('live-recover.html').includes('mailto:'+support));
-const config=JSON.parse(readFileSync(
-  new URL('../wrangler.production.jsonc',import.meta.url),'utf8'));
+const cfg=JSON.parse(readFileSync(new URL('../wrangler.production.jsonc',import.meta.url),'utf8'));
 for(const flag of ['LIVE_PAYMENTS_ENABLED','CONTENT_REVIEW_APPROVED',
-  'POLICY_PAGES_PUBLISHED','SECURITY_REVIEW_APPROVED','FULFILMENT_READY']){
-  assert.equal(config.vars[flag],'false','Unreviewed policy change must not enable '+flag);
+  'POLICY_PAGES_PUBLISHED','SECURITY_REVIEW_APPROVED','FULFILMENT_READY',
+  'EMAIL_DELIVERY_READY']) {
+  assert.equal(cfg.vars[flag],'false','Unreviewed product must keep '+flag+' false');
 }
-assert.equal(config.vars.APPROVED_RULES_VERSION,'NO_APPROVED_MODEL_YET');
-console.log('PASS: customer support, pricing, draft policies, footer and checkout links; real payments remain off.');
+assert.equal(cfg.vars.APPROVED_RULES_VERSION,'NO_APPROVED_MODEL_YET');
+console.log('PASS: completed customer pages and email delivery terms, protected launch flags, preview unchanged.');

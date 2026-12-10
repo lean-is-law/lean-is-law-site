@@ -1,0 +1,69 @@
+'use strict';
+/* Cloudflare Workers -> owner's Gmail via a signed Google Apps Script web app.
+ * No email is sent unless the purchased plan was previously saved to D1
+ * and the email delivery gate, script URL and private secret are configured.
+ */
+import PdfWriter from '../../dist/plan-pdf.js';
+
+const emailFormat=/^[A-Za-z0-9.!#$%&'*+\/=?^`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+const urlValid=value=>{
+  if(typeof value!=='string')return false;
+  try {
+    const u=new URL(value);
+    return u.protocol==='https:' && u.hostname==='script.google.com' &&
+      /^\/macros\/s\/[A-Za-z0-9_-]{12,}\/exec$/.test(u.pathname) &&
+      !u.search&&!u.hash;
+  }catch{return false;}
+};
+export function mailReady(env) {
+  return env?.EMAIL_DELIVERY_READY==='true' &&
+    urlValid(env.EMAIL_WEBAPP_URL) &&
+    typeof env.EMAIL_BRIDGE_SECRET==='string' &&
+    env.EMAIL_BRIDGE_SECRET.length>=32;
+}
+function encodedPdf(bytes){
+  if(!(bytes instanceof Uint8Array)||bytes.length<100||
+      bytes.length>4_000_000||
+      bytes[0]!==37||bytes[1]!==80||bytes[2]!==68||bytes[3]!==70)
+    throw Error('PDF unavailable');
+  const parts=[];
+  for(let i=0;i<bytes.length;i+=8192)
+    parts.push(String.fromCharCode(...bytes.subarray(i,i+8192)));
+  return btoa(parts.join(''));
+}
+async function shaSignature(payload,secret,cryptoAPI){
+  const key=await cryptoAPI.subtle.importKey(
+    'raw',new TextEncoder().encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const raw=new Uint8Array(await cryptoAPI.subtle.sign(
+    'HMAC',key,new TextEncoder().encode(JSON.stringify(payload))));
+  return [...raw].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThis.crypto,orderId,email,plan}){
+  if(!mailReady(env))throw Error('Email delivery not configured');
+  if(typeof orderId!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(orderId))
+    throw Error('Invalid order');
+  if(typeof email!=='string'||email.length>254||!emailFormat.test(email))
+    throw Error('Invalid recipient');
+  if(plan?.details?.suitableForSale!==true)
+    throw Error('Cannot email unapproved content');
+  if(!PdfWriter||typeof PdfWriter.exportDocument!=='function')
+    throw Error('PDF generator missing');
+  const message={
+    order_id:orderId,
+    email:email.toLowerCase(),
+    filename:'lean-is-law-purchased-plan.pdf',
+    pdf_base64:encodedPdf(PdfWriter.exportDocument(plan))
+  };
+  const signature=await shaSignature(message,env.EMAIL_BRIDGE_SECRET,cryptoAPI);
+  const resp=await fetcher(env.EMAIL_WEBAPP_URL,{
+    method:'POST',
+    redirect:'follow',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({message,signature})
+  });
+  if(!resp.ok)throw Error('Mail provider failed');
+  const json=await resp.json();
+  if(json?.ok!==true || json?.order_id!==orderId)
+    throw Error('Mail provider did not confirm delivery');
+  return json;
+}
