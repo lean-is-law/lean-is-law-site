@@ -50,6 +50,11 @@
       const data=await api('/api/plans/finalize',{answers:current.answers},current.token);
       if(session!==current)return;
       saved(current,data.plan);
+      say(data.emailDelivery==='sent'?
+        'Payment verified. Your PDF has been sent to '+current.email+
+        ' and is available to download here. Please check spam too.':
+        'Payment verified and your PDF is saved. Email delivery is pending; '+
+        'you can download it here now and use your recovery code later.');
     }catch{
       if(session===current)say(
         'Payment confirmation or plan finalisation is incomplete. '+
@@ -82,6 +87,10 @@
     const email=q(current.target,'[data-pay-email]')?.value?.trim().toLowerCase()||'';
     if(email.length>254||!/^\S+@\S+\.\S+$/.test(email)){
       say('Enter a valid email address for your purchase and support.');return;
+    }
+    const confirmation=q(current.target,'[data-pay-email-confirm]')?.value?.trim().toLowerCase()||'';
+    if(email!==confirmation){
+      say('The two email addresses do not match. Check them before paying.');return;
     }
     current.email=email;
     if(!window.Razorpay){say('Secure checkout did not load. Please refresh.');return;}
@@ -163,7 +172,11 @@
       '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for purchase support</label>'+
       '<input id="lean-checkout-email" type="email" inputmode="email" autocomplete="email" required data-pay-email maxlength="254" placeholder="you@example.com" '+
       'style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
-      '<p>Required for your order record and payment support. No newsletters or marketing emails are sent by this checkout.</p>'+
+      '<label for="lean-checkout-email-confirm" style="display:block;margin:12px 0 8px;font-weight:700">Confirm email</label>'+
+      '<input id="lean-checkout-email-confirm" type="email" inputmode="email" required data-pay-email-confirm maxlength="254" '+
+      'placeholder="Enter your email again" style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
+      '<p>Your purchased PDF will be emailed here as an attachment after verified payment. '+
+      'Make sure this inbox belongs to you. We will also show your download immediately. No marketing emails.</p>'+
       '<label style="display:block;margin:20px 0"><input type="checkbox" data-pay-consent> '+
       'I have read the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
