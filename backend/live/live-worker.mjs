@@ -52,6 +52,11 @@ function webhookReady(e){
     typeof e.RAZORPAY_KEY_SECRET==='string'&& e.RAZORPAY_KEY_SECRET &&
     typeof e.RAZORPAY_WEBHOOK_SECRET==='string'&& e.RAZORPAY_WEBHOOK_SECRET);
 }
+function validCustomerEmail(value){
+  return typeof value==='string' && value.length>=5 && value.length<=254 &&
+    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) &&
+    !value.includes('..');
+}
 function validApprovedModel(model,env){
   const p=model?.profile;
   return Boolean(p &&
@@ -276,6 +281,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       if(path==='/api/orders'&&request.method==='POST'){
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
+        const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
+        if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');
         const model=build(input.answers);
@@ -292,8 +299,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           order.currency!==CURRENCY||order.receipt!==receipt)
           throw Error('Bad order from payment provider');
         await env.DB.prepare(
-          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at) VALUES(?,?,?,?,?,?)'
-        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock()).run();
+          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at,customer_email) VALUES(?,?,?,?,?,?,?)'
+        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email).run();
         return ok({ok:true,order_id:order.id,
           amount:AMOUNT_PAISE,currency:CURRENCY,
           razorpay_key_id:env.RAZORPAY_KEY_ID},201);
