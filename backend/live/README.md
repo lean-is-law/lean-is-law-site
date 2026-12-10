@@ -41,6 +41,26 @@ approved, no customer should be asked to pay.
   with the published customer policy before launch.
 - Mocked integration tests; no real transactions or stored credentials.
 
+## Production D1 selected (configuration only)
+
+The new Cloudflare D1 database `leanislaw-orders-live` is now identified by
+`b40e647a-903b-4e68-9b5c-e3868c9bba2d` in
+`backend/live/wrangler.production.jsonc`. This **does not** deploy the
+production Worker, add secrets, initialize tables, or accept real charges.
+The original `backend/live/wrangler.production.example.jsonc` is retained
+with its placeholder ID for future reference.
+
+**Database setup still needed:** apply the SQL in
+`backend/live/schema/0001_live_checkout.sql` to **only**
+`leanislaw-orders-live`. There should then be five application tables:
+`live_orders`, `live_plans`, `blocked_payments`,
+`checkout_limits`, and `razorpay_webhook_events`.
+Do not apply this schema to `leanislaw-orders-test`.
+
+**Deployment is deliberately postponed:** the real Worker and live checkout
+must not be deployed or activated solely because the D1 ID is set. All
+launch flags remain false, and the fitness rules remain unapproved.
+
 ## Guardrails (all initially OFF)
 
 `backend/live/wrangler.production.example.jsonc` is an **unusable
