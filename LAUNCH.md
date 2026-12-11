@@ -1,0 +1,108 @@
+# Lean is Law checkout
+
+Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your test inbox. The public ₹99 checkout opens only after the owner completes Part B.
+
+## A. Test mode
+
+1. Open PowerShell in the repository folder containing this guide. Use Node 22.13 or newer. Sign in to the Cloudflare account that owns `therealaarkay.workers.dev`. Create the new database once.
+
+   ```powershell
+   npx wrangler login
+   npx wrangler whoami
+   npx wrangler d1 create leanislaw-orders-paytest
+   ```
+
+   Open `backend/live/wrangler.payments-test.jsonc`. Replace `REPLACE_WITH_PAYTEST_DATABASE_UUID` with the new database ID. Keep the binding named `PAYTEST_DB`. The older sandbox has a different database, `leanislaw-orders-test`. Set `TEST_RECIPIENT_EMAIL` to an inbox you control. The supplied value is your existing support Gmail. Public test checkout accepts only this address, so it cannot send test PDFs to arbitrary recipients.
+
+2. Apply the three migrations to the **new** database. The names shown should begin with 0001, 0002 and 0003. Use the second deploy command below to publish the updated staging **website** as well. Both workers are needed for this test.
+
+   ```powershell
+   $testConfig = 'backend/live/wrangler.payments-test.jsonc'
+   npx wrangler d1 migrations list leanislaw-orders-paytest --remote --config $testConfig
+   npx wrangler d1 migrations apply leanislaw-orders-paytest --remote --config $testConfig
+   npx wrangler deploy --config $testConfig
+   npx wrangler deploy --config backend/wrangler.staging.jsonc
+   ```
+
+   On its first deployment the test API stays closed until you add its secrets.
+
+3. Set up Gmail. Open your existing Apps Script project and replace the contents of `Code.gs` with **all** of `backend/live/gmail-apps-script.gs`. In **Project Settings → Script properties**, set `EMAIL_BRIDGE_SECRET` to the same private random value you will enter in Cloudflare. Keep an existing strong value if the same script already serves another worker. Select **Deploy → Manage deployments → your web app → Edit → Version → New version → Deploy**. Use **Execute as me** and **Anyone** access. Approve the requested MailApp permission in your own Google account. Copy the existing URL ending in `/exec`. Editing the deployment keeps the URL. For first-time setup see [EMAIL_SETUP.md](backend/live/EMAIL_SETUP.md).
+
+4. In Razorpay Dashboard select **Test Mode → Account & Settings → API Keys**. Use a key ID starting with `rzp_test_` and its matching secret. Choose a separate random webhook secret. For the test Turnstile widget use Cloudflare’s published passing secret `1x0000000000000000000000000000000AA`. Its matching public site key is already in the test config. Generate independent random values for `ORDER_RATE_LIMIT_SALT` and `ADMIN_TOKEN` in your password manager (32+ characters each). Keep them there. Run each command below and paste only its requested value at the hidden prompt.
+
+   ```powershell
+   npx wrangler secret put RAZORPAY_KEY_ID --config $testConfig
+   npx wrangler secret put RAZORPAY_KEY_SECRET --config $testConfig
+   npx wrangler secret put RAZORPAY_WEBHOOK_SECRET --config $testConfig
+   npx wrangler secret put TURNSTILE_SECRET --config $testConfig
+   npx wrangler secret put ORDER_RATE_LIMIT_SALT --config $testConfig
+   npx wrangler secret put EMAIL_WEBAPP_URL --config $testConfig
+   npx wrangler secret put EMAIL_BRIDGE_SECRET --config $testConfig
+   npx wrangler secret put ADMIN_TOKEN --config $testConfig
+   ```
+
+5. In Razorpay **Test Mode → Account & Settings → Webhooks**, add this URL with the same **test webhook secret**. Enable `payment.captured`, `order.paid`, `refund.processed`, `payment.refunded` and `payment.dispute.created`. Confirm the webhook is enabled and payments are set to capture. The URL is `https://leanislaw-payments-test.therealaarkay.workers.dev/api/webhooks/razorpay`.
+
+6. Open [test status](https://leanislaw-payments-test.therealaarkay.workers.dev/api/status). Look for `"mode":"test"`, `"checkoutReady":true` and an empty `missingGates` list. A missing `DB_SCHEMA` means the binding or migrations need checking. Open [staging checkout](https://leanislaw-staging.therealaarkay.workers.dev/live-checkout.html) and look for **TEST MODE: no real money**. Check the final response header with the following command. In your browser, press F12 and check **Console** for CSP errors when the challenge, checkout window and recovery page open.
+
+   ```powershell
+   curl.exe -sIL https://leanislaw-staging.therealaarkay.workers.dev/live-checkout.html
+   curl.exe -sIL https://leanislaw-staging.therealaarkay.workers.dev/live-recover.html
+   ```
+
+   The final response should have one Content-Security-Policy. Its connect-src must contain the test API; script-src must allow Razorpay Checkout and Cloudflare Challenges. On macOS or Linux use `curl -sIL`.
+
+7. Make **two separate test purchases** with fictional supported adult answers and your configured email. For the first purchase, keep the tab open. Select a test method offered in the checkout, such as Razorpay’s successful test UPI ID `success@razorpay` if available, or use a card from the [official test instructions](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/). Confirm the test payment. Download the PDF, copy the private recovery code, and open the **[TEST]** email. Check every PDF page for **TEST - NOT FOR SALE** and the matching test order. Download the attachment under a different filename. To compare both files, drag each into PowerShell after typing `Get-FileHash `. The two SHA256 values should match.
+
+8. For the second purchase, close the tab immediately after the test payment succeeds. Confirm the second email arrives without reopening checkout. Check spam and Razorpay’s webhook delivery history. A missed webhook is also checked every 15 minutes for orders aged 10 minutes to 48 hours. The code is displayed only in a completed browser checkout. If the tab closed before the code appeared, the email still provides the PDF and support can resend it.
+
+9. Open [staging recovery](https://leanislaw-staging.therealaarkay.workers.dev/live-recover.html), paste the first purchase’s code and download the same plan. Issue a **partial test refund** in Razorpay and retry recovery after webhook delivery. It should still work. Refund the rest and retry after the processed event. The same code should now be refused. Record both order references and results privately.
+
+## B. Before real money — owner only
+
+1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Obtain a security review, legal review of all policies and approval of the seven-day retention wording. Add the full publishable correspondence address and PIN to `dist/contact.html`.
+2. Back up the live database. Check its current columns and migration history before applying changes. Earlier releases supported manual SQL setup.
+
+   ```powershell
+   $liveConfig = 'backend/live/wrangler.production.jsonc'
+   npx wrangler d1 migrations list leanislaw-orders-live --remote --config $liveConfig
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA table_info(live_orders)"
+   ```
+
+   If Wrangler manages its migrations, use `npx wrangler d1 migrations apply leanislaw-orders-live --remote --config $liveConfig`. If the database was set up **manually**, apply each missing file once, in order. Use the following two commands **only for files whose changes are absent**. Migration 0002 adds the customer email and both email timestamps. Migration 0003 adds the checkout snapshot, last payment check and email generation. If only some columns of a migration exist, stop and reconcile that migration with the backup before adding it.
+
+   ```powershell
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --file backend/live/schema/0002_customer_email.sql
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --file backend/live/schema/0003_server_fulfilment.sql
+   ```
+
+3. In Razorpay **Live Mode**, check merchant identity, capture settings and the ₹99 final price. Configure the five events from A5 at `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`. Use a distinct live webhook secret. In Cloudflare Turnstile, configure the real public site hostname and use the real site key in the live config. Set the eight Worker secrets listed in A4 using `--config $liveConfig` on each command. Use the live payment credentials, real Turnstile secret and independent live rate-limit salt and admin token. The Gmail bridge URL and signing secret must match the Apps Script deployment.
+4. Deploy the reviewed API with sales paused and publish the matching site assets. If GitHub already publishes the root Worker, verify which commit it deployed. Check the production headers and refresh the checkout and recovery pages with the Console open.
+
+   ```powershell
+   npx wrangler deploy --config $liveConfig
+   npx wrangler deploy --config wrangler.jsonc
+   curl.exe -sIL https://leanislaw.therealaarkay.workers.dev/live-checkout.html
+   curl.exe -sIL https://leanislaw.therealaarkay.workers.dev/live-recover.html
+   node scripts/launch-check.mjs
+   ```
+
+   The production CSP should allow only the **live** payment API in addition to the named provider hosts. The checker prints each gate and reports technical failures. Intentionally paused sales may have outstanding approvals.
+5. In the production config, enable each flag only after its named review is complete. Check `CONTENT_REVIEW_APPROVED`, `POLICY_PAGES_PUBLISHED`, `SECURITY_REVIEW_APPROVED`, `FULFILMENT_READY` and `EMAIL_DELIVERY_READY` one at a time. Set `LIVE_PAYMENTS_ENABLED` last. Deploy the updated live config and run `node scripts/launch-check.mjs --expect-live`. This check uses only GET and HEAD. **TODO(owner)** verify live dashboard settings, finished policies, qualified content approval and the staging inbox result before enabling sales.
+
+## C. After launch
+
+- **Pause new sales.** Set `LIVE_PAYMENTS_ENABLED` to `"false"` in the production config and run `npx wrangler deploy --config backend/live/wrangler.production.jsonc`. Keep the worker, D1, verification, webhook, mail and recovery settings available for existing buyers.
+- **Resend a PDF.** Verify the buyer and order using your existing support process, especially for a changed address. Run the following in PowerShell 7. Enter the admin token privately. Use the test worker and test token for a rehearsal. Omit `email` to send to the stored address. A successful response says `sent`; `pending` means the scheduled retry has the order. Sending again after a confirmed success requests another copy.
+
+  ```powershell
+  $supportToken = Read-Host 'Admin token' -AsSecureString
+  $payload = @{order_id='order_REPLACE_WITH_VERIFIED_ORDER'} | ConvertTo-Json
+  # To correct an address, use this payload instead:
+  # $payload = @{order_id='order_REPLACE_WITH_VERIFIED_ORDER'; email='verified@example.com'} | ConvertTo-Json
+  Invoke-RestMethod -Method Post -Uri 'https://leanislaw-payments-live.therealaarkay.workers.dev/api/admin/resend-email' -Authentication Bearer -Token $supportToken -ContentType 'application/json' -Body $payload
+  Remove-Variable supportToken
+  ```
+
+- **Refunds and disputes.** Process refunds in the correct Razorpay dashboard and check webhook delivery. A full refund or dispute revokes future access and prevents support resends. A partial refund preserves access by default. Set `REVOKE_ON_PARTIAL_REFUND="true"` only if you intentionally change this policy and customer wording. Files already downloaded or emailed remain with the recipient.
+- **Email quota.** Personal Gmail accounts typically allow 100 Apps Script email recipients per day. Test deliveries and support resends also consume quota. When Gmail declines a send, the plan stays available for download and recovery. The worker retries pending email every 15 minutes in batches of up to 20. Keep the paid order reference for support. [Google Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
