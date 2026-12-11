@@ -7,10 +7,10 @@
  */
 import Personalizer from '../../dist/personalization-v1.js';
 import Details from '../../dist/plan-details.js';
-import {mailGates,mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
+import {validCustomerEmail,mailGates,mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
-  constantTimeHexMatch,randomAccessToken,sha256Hex,
+  checkoutSignature,constantTimeHexMatch,sha256Hex,
   verifyCheckoutSignature,capturedPaymentMatches,createCheckoutReceipt
 } from '../payment-core.mjs';
 
@@ -67,11 +67,6 @@ function gates(e){
 function releaseReady(e){return Object.values(gates(e)).every(Boolean);}
 function webhookReady(e){
   return deploymentMatches(e)&&e.DB&&keyMatches(e)&&e.RAZORPAY_KEY_SECRET&&e.RAZORPAY_WEBHOOK_SECRET;
-}
-function validCustomerEmail(value){
-  return typeof value==='string' && value.length>=5 && value.length<=254 &&
-    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) &&
-    !value.includes('..');
 }
 function validApprovedModel(model,env){
   const p=model?.profile;
@@ -206,7 +201,6 @@ async function emailSavedOrder(env,fetcher,cryptoAPI,clock,orderId,plan){
     return 'pending';
   }
 }
-// Re-check the block list in the write itself so a racing refund wins.
 function eligibleCapture(payment,orderId,env){
   if(capturedPaymentMatches(payment,orderId))return true;
   return env.REVOKE_ON_PARTIAL_REFUND!=='true' && Number.isSafeInteger(payment?.amount_refunded) &&
@@ -214,12 +208,14 @@ function eligibleCapture(payment,orderId,env){
     (payment.refund_status==='partial'||!payment.refund_status) &&
     capturedPaymentMatches({...payment,amount_refunded:0,refund_status:null},orderId);
 }
+// Check the block list in the write so a racing refund wins.
 function markPaid(env,orderId,paymentId,now,tokenHash=null){
   return env.DB.prepare(
     'UPDATE live_orders SET payment_id=?,paid_at=COALESCE(paid_at,?),token_hash=COALESCE(?,token_hash) '+
     'WHERE order_id=? AND (payment_id IS NULL OR payment_id=?) AND revoked_at IS NULL '+
+    'AND (? IS NULL OR token_hash IS NULL OR token_hash=?) '+
     'AND amount_paise=? AND currency=? AND NOT EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?)'
-  ).bind(paymentId,now,tokenHash,orderId,paymentId,AMOUNT_PAISE,CURRENCY,paymentId);
+  ).bind(paymentId,now,tokenHash,orderId,paymentId,tokenHash,tokenHash,AMOUNT_PAISE,CURRENCY,paymentId);
 }
 function insertPlan(env,orderId,paymentId,now){
   return env.DB.prepare(
@@ -316,7 +312,10 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
   if(capture){
     const orderId=kind==='order.paid'?event.payload?.order?.entity?.id:event.payload?.payment?.entity?.order_id;
     if(!apiId(orderId,'order'))return error(400,'missing_order_id');
-    if(!await fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId))return error(409,'payment_not_fulfilled');
+    const known=await env.DB.prepare('SELECT order_id,revoked_at FROM live_orders WHERE order_id=?').bind(orderId).first();
+    // Razorpay accounts may also have orders created by other products.
+    if(known&&!known.revoked_at&&!await fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId))
+      return error(409,'payment_not_fulfilled');
   }else{
     let revoke=true;
     if(kind!=='payment.dispute.created'){
@@ -363,12 +362,20 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       try{return await webhook(request,env,fetcher,cryptoAPI,clock);}
       catch{return error(503,'webhook_unavailable');}
     }
-    if(path==='/api/status'&&request.method==='GET')
-      return respond({ok:true,mode:mode(env),checkoutReady:releaseReady(env),
-        missingGates:Object.entries(gates(env)).filter(([,on])=>!on).map(([name])=>name),
+    if(path==='/api/status'&&request.method==='GET'){
+      const checks=gates(env);
+      try{
+        // Prepare against the real binding, without reading customer rows.
+        await env.DB.prepare('SELECT o.pending_plan_json,o.email_generation,o.payment_checked_at,o.customer_email,'+
+          'p.plan_json,b.payment_id,w.processed_at,c.bucket_key FROM live_orders o,live_plans p,'+
+          'blocked_payments b,razorpay_webhook_events w,checkout_limits c LIMIT 0').all();
+        checks.DB_SCHEMA=true;
+      }catch{checks.DB_SCHEMA=false;}
+      const missingGates=Object.keys(checks).filter(name=>!checks[name]);
+      return respond({ok:true,mode:mode(env),checkoutReady:missingGates.length===0,gates:checks,missingGates,
         activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY,
-        turnstileSiteKey:releaseReady(env)?env.TURNSTILE_SITE_KEY:null},
-        200,sameOrigin?allowedOrigin:null);
+        turnstileSiteKey:missingGates.length===0?env.TURNSTILE_SITE_KEY:null},200,sameOrigin?allowedOrigin:null);
+    }
     if(!path.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):error(404,'not_found');
     if(request.method==='OPTIONS'){
@@ -447,7 +454,9 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           'SELECT payment_id FROM blocked_payments WHERE payment_id=? LIMIT 1'
         ).bind(paymentId).first();
         if(blocked)return no(409,'payment_revoked');
-        const token=randomAccessToken(cryptoAPI),tokenHash=await sha256Hex(token,cryptoAPI);
+        // Replayed provider callbacks must preserve the buyer's original code.
+        const token=await checkoutSignature('recovery-v1:'+id,paymentId,env.RAZORPAY_KEY_SECRET,cryptoAPI);
+        const tokenHash=await sha256Hex(token,cryptoAPI);
         const changed=await markPaid(env,id,paymentId,clock(),tokenHash).run();
         if(changed.meta?.changes!==1)return no(409,'payment_conflict');
         return ok({ok:true,access_token:token});

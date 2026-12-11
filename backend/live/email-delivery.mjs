@@ -5,7 +5,11 @@
  */
 import PdfWriter from '../../dist/plan-pdf.js';
 
-const emailFormat=/^[A-Za-z0-9.!#$%&'*+\/=?^`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+export function validCustomerEmail(value){
+  return typeof value==='string' && value.length>=5 && value.length<=254 &&
+    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) &&
+    !value.includes('..');
+}
 const urlValid=value=>{
   if(typeof value!=='string')return false;
   try {
@@ -44,7 +48,7 @@ export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThi
   if(!mailReady(env))throw Error('Email delivery not configured');
   if(typeof orderId!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(orderId))
     throw Error('Invalid order');
-  if(typeof email!=='string'||email.length>254||!emailFormat.test(email))
+  if(!validCustomerEmail(email))
     throw Error('Invalid recipient');
   const test=env.PAYMENT_MODE==='test';
   if(test?plan?.testOrder!==orderId:(plan?.details?.suitableForSale!==true||plan.testOrder))

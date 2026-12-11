@@ -27,6 +27,9 @@ function validate_(value) {
   if(typeof value.order_id!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(value.order_id))return false;
   if(typeof value.email!=='string'||value.email.length>254||
      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email))return false;
+  var fields=['order_id','email','filename','pdf_base64','mode','generation'];
+  if(Object.keys(value).some(function(k){return fields.indexOf(k)===-1;}))return false;
+  if((value.mode===undefined)!==(value.generation===undefined))return false;
   // Accept the original signed live format during the deployment transition.
   if(value.mode!==undefined && value.mode!=='live' && value.mode!=='test')return false;
   if(value.generation!==undefined && (!Number.isSafeInteger(value.generation)||value.generation<0))return false;

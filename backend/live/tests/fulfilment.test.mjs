@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createHmac} from 'node:crypto';
 import vm from 'node:vm';
 import {createLiveApp} from '../live-worker.mjs';
+import Personalizer from '../../../dist/personalization-v1.js';
+import Details from '../../../dist/plan-details.js';
 import Pdf from '../../../dist/plan-pdf.js';
 import {TestD1} from './sqlite-d1.mjs';
 
@@ -78,6 +80,9 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
     {PAYMENT_MODE:'invalid'},{PUBLIC_ORIGIN:'https://leanislaw.therealaarkay.workers.dev'}]){
     assert.equal((await t.request('/api/orders',{method:'POST'},{...t.env,...override})).status,503);
   }
+  const broken=setup();
+  broken.db.db.exec('ALTER TABLE live_orders DROP COLUMN email_generation');
+  assert((await (await broken.request('/api/status')).json()).missingGates.includes('DB_SCHEMA'));
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
   assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
 });
@@ -96,6 +101,7 @@ test('tab closed: signed webhook alone saves one checkout snapshot and mails ide
   assert.equal(pdf.split('Test order '+order).length-1,pages);
   const message=JSON.parse(t.state.lastMessage);
   assert(t.script.doPost({postData:{contents:t.state.lastMessage}}).duplicate);
+  assert.equal(t.script.validate_({...message.message,unexpected:true}),false);
   message.message.mode='live';
   assert.equal(t.script.doPost({postData:{contents:JSON.stringify(message)}}).ok,false);
 });
@@ -107,6 +113,7 @@ for(const sequence of ['browser-first','webhook-first','concurrent']){
     if(sequence==='browser-first'){await t.finalize(proof.access_token);await t.webhook();}
     else await Promise.all([t.webhook(),t.finalize(proof.access_token)]);
     const restored=await (await t.request('/api/plans/me',{headers:{Authorization:'Bearer '+proof.access_token}})).json();
+    assert.equal((await (await t.verify()).json()).access_token,proof.access_token);
     assert.equal(JSON.stringify(restored.plan),t.plan());assert.equal(t.state.mail.length,1);
     assert(!t.state.mail[0].body.includes(proof.access_token));
   });
@@ -150,4 +157,44 @@ test('support resend requires bearer, is throttled, refuses revoked orders and u
   await t.webhook('payment.dispute.created','evt_dispute00001');assert.equal((await send(t.env.ADMIN_TOKEN)).status,409);
   let result;for(let i=0;i<21;i++)result=await send('bad');
   assert.equal(result.status,429);
+});
+
+test('browser test checkout verifies payment, displays recovery code and downloads emailed PDF bytes',async()=>{
+  const t=setup(),nodes=new Map();
+  function element(key){
+    if(!nodes.has(key))nodes.set(key,{
+      querySelector:element,addEventListener(event,callback){this[event]=callback;}
+    });
+    return nodes.get(key);
+  }
+  let checkout,download;
+  const window={LEAN_LIVE_CHECKOUT:true,LEAN_LIVE_CONFIG:{mode:'test',apiBase:'https://'+t.env.EXPECTED_WORKER_HOSTNAME,
+    turnstileSiteKey:t.env.TURNSTILE_SITE_KEY},LeanPlanPersonalizer:Personalizer,LeanPlanDetails:Details,
+    turnstile:{render:()=>0,getResponse:()=>'XXXX.DUMMY.TOKEN.XXXX'},
+    Razorpay:class {constructor(options){checkout=options;} on(){} open(){}},
+    LeanPlanPDF:{download:plan=>{download=Buffer.from(Pdf.exportDocument(plan));}}};
+  const flow=readFileSync(new URL('../../../dist/live-payment-flow.js',import.meta.url),'utf8');
+  vm.runInNewContext(flow,{window,fetch:(url,options)=>t.request(new URL(url).pathname,options)});
+  window.LeanPurchaseLive.start(element('result'),answers);
+  assert(element('result').innerHTML.includes('data-pay-email'));
+  element('[data-pay-consent]').checked=true;
+  element('[data-pay-email]').value=element('[data-pay-email-confirm]').value=t.env.TEST_RECIPIENT_EMAIL;
+  await element('[data-pay-pay]').click();
+  assert.equal(checkout.key,t.env.RAZORPAY_KEY_ID);assert.equal(checkout.amount,9900);
+  await checkout.handler({razorpay_payment_id:pay,razorpay_order_id:order,
+    razorpay_signature:hmac(order+'|'+pay,t.env.RAZORPAY_KEY_SECRET)});
+  assert.match(element('[data-pay-code]').value,/^[0-9a-f]{64}$/);
+  await element('[data-pay-recheck]').click();
+  await element('[data-pay-pdf]').click();
+  assert.deepEqual(download,t.state.mail[0].attachments[0]);
+});
+test('unrelated capture is acknowledged without fulfilment',async()=>{
+  const t=setup();assert.equal((await t.webhook()).status,200);
+  assert(!t.plan());assert(!t.state.providerCalls.length);
+});
+test('a pre-migration verified order can finalize against its original profile digest',async()=>{
+  const t=setup();await t.start();
+  t.db.prepare('UPDATE live_orders SET pending_plan_json=NULL').run();
+  const {access_token}=await (await t.verify()).json();await t.finalize(access_token);
+  assert(t.plan());assert.equal(t.state.mail.length,1);
 });
