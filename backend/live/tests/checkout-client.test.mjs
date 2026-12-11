@@ -23,7 +23,7 @@ assert(loader.includes("window.LEAN_LIVE_CHECKOUT=true"));
 assert(loader.indexOf("window.LEAN_LIVE_CHECKOUT=true")<
   loader.indexOf("await load('app.js')"));
 assert(loader.includes('NO APPROVED')===false);
-assert(paid.includes("order.razorpay_key_id?.startsWith('rzp_live_')"));
+assert(paid.includes("order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')"));
 assert(paid.includes("order.amount!==9900"));
 assert(paid.includes("'/api/orders/verify'"));
 assert(paid.includes("'/api/plans/finalize'"));
@@ -70,6 +70,7 @@ const approved=structuredClone(draft);
 approved.details.suitableForSale=true;
 assert.equal(pdf.eligible(approved),true);
 const paidPdf=Buffer.from(pdf.exportDocument(approved)).toString('latin1');
+assert(!paidPdf.includes('TEST - NOT FOR SALE'));
 assert(paidPdf.startsWith('%PDF-1.4'));
 assert(paidPdf.includes('LEAN IS LAW - PERSONALISED PURCHASE'));
 assert(!paidPdf.includes('NOT FOR SALE - UNREVIEWED PREVIEW'));

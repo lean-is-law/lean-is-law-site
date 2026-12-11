@@ -19,94 +19,7 @@ function syntheticApprovedModel(answers){
     habit:{actions:[]},details:{suitableForSale:true}
   };
 }
-class FakeDB{
-  constructor(){this.orders=new Map();this.plans=new Map();this.events=new Map();this.blocked=new Map();this.limits=new Map();}
-  prepare(sql){
-    const db=this;
-    return {bind(...a){return {
-      async first(){
-        if(sql.includes('FROM live_orders') && sql.includes('token_hash=?'))
-          return [...db.orders.values()].find(o=>o.token_hash===a[0])||null;
-        if(sql.includes('FROM live_orders')&&sql.includes('order_id=?'))
-          return db.orders.get(a[0])||null;
-        if(sql.includes('FROM live_plans'))
-          return db.plans.has(a[0])?{plan_json:db.plans.get(a[0])}:null;
-        if(sql.includes('FROM blocked_payments'))
-          return db.blocked.has(a[0])?{payment_id:a[0]}:null;
-        if(sql.includes('FROM razorpay_webhook_events'))
-          return db.events.get(a[0])||null;
-        throw Error('Unrecognized fake DB read '+sql);
-      },
-      async run(){
-        if(sql.startsWith('INSERT OR IGNORE INTO checkout_limits')){
-          if(!db.limits.has(a[0]))db.limits.set(a[0],{attempts:0,expires_at:a[1]});
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('UPDATE checkout_limits SET attempts')){
-          const row=db.limits.get(a[0]);
-          if(!row||row.attempts>=20)return {meta:{changes:0}};
-          row.attempts++;return {meta:{changes:1}};
-        }
-        if(sql.startsWith('DELETE FROM checkout_limits')){
-          for(const [key,v] of db.limits)if(v.expires_at<a[0])db.limits.delete(key);
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('INSERT INTO live_orders')){
-          assert.equal(a[2],9900);assert.equal(a[3],'INR');
-          db.orders.set(a[0],{order_id:a[0],receipt:a[1],amount_paise:a[2],
-            currency:a[3],profile_digest:a[4],created_at:a[5],
-            customer_email:a[6],email_attempted_at:null,email_sent_at:null,payment_id:null,
-            paid_at:null,token_hash:null,revoked_at:null});
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('UPDATE live_orders SET email_attempted_at')){
-          const o=db.orders.get(a[1]);
-          if(!o||o.email_sent_at||
-            (o.email_attempted_at!==null && o.email_attempted_at>=a[2]))
-            return {meta:{changes:0}};
-          o.email_attempted_at=a[0];return {meta:{changes:1}};
-        }
-        if(sql.startsWith('UPDATE live_orders SET email_sent_at')){
-          const o=db.orders.get(a[1]);
-          if(!o||o.email_sent_at)return {meta:{changes:0}};
-          o.email_sent_at=a[0];return {meta:{changes:1}};
-        }
-        if(sql.startsWith('UPDATE live_orders SET payment_id')){
-          const o=db.orders.get(a[3]);
-          if(!o||o.revoked_at ||(o.payment_id&&o.payment_id!==a[4]))
-            return {meta:{changes:0}};
-          Object.assign(o,{payment_id:a[0],paid_at:a[1],token_hash:a[2]});
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('INSERT INTO live_plans')){
-          const o=db.orders.get(a[2]);
-          if(o&&o.paid_at&&!o.revoked_at&&o.token_hash===a[3]&&!db.plans.has(a[2])){
-            db.plans.set(a[2],a[0]);return {meta:{changes:1}};
-          }
-          return {meta:{changes:0}};
-        }
-        if(sql.startsWith('INSERT OR IGNORE INTO razorpay_webhook_events')){
-          if(!db.events.has(a[0]))db.events.set(a[0],{event_id:a[0],event_kind:a[1],received_at:a[2],processed_at:null});
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('INSERT OR IGNORE INTO blocked_payments')){
-          if(!db.blocked.has(a[0]))db.blocked.set(a[0],{reason:a[1],created_at:a[2]});
-          return {meta:{changes:1}};
-        }
-        if(sql.startsWith('UPDATE live_orders SET revoked_at')){
-          const row=[...db.orders.values()].find(o=>o.payment_id===a[1]);
-          if(row&&!row.revoked_at){row.revoked_at=a[0];return {meta:{changes:1}};}
-          return {meta:{changes:0}};
-        }
-        if(sql.startsWith('UPDATE razorpay_webhook_events SET processed_at')){
-          const row=db.events.get(a[1]);if(row&&!row.processed_at)row.processed_at=a[0];
-          return {meta:{changes:1}};
-        }
-        throw Error('Unrecognized fake DB write '+sql);
-      }
-    }}};
-  }
-}
+import {TestD1} from './sqlite-d1.mjs';
 
 const env={
   EXPECTED_WORKER_HOSTNAME:'leanislaw-payments-live.therealaarkay.workers.dev',
@@ -122,7 +35,7 @@ const env={
   EMAIL_WEBAPP_URL:'https://script.google.com/macros/s/mockwebapp123456789/exec',
   EMAIL_BRIDGE_SECRET:'mock-only-gmail-bridge-secret-never-use-in-production',
   EMAIL_DELIVERY_READY:'true',
-  DB:new FakeDB(),APPROVED_RULES_VERSION:'reviewed-1.0.0',
+  DB:new TestD1(),APPROVED_RULES_VERSION:'reviewed-1.0.0',
   LIVE_PAYMENTS_ENABLED:'true',
   CONTENT_REVIEW_APPROVED:'true',
   POLICY_PAGES_PUBLISHED:'true',
@@ -240,8 +153,8 @@ assert.equal(bad.status,201);
 assert.equal(bad.amount,9900);
 assert(bad.razorpay_key_id.startsWith('rzp_live_'));
 const orderId=bad.order_id;
-assert.equal(env.DB.orders.size,1);
-assert.equal(env.DB.orders.get(orderId).customer_email,'buyer@example.com');
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM live_orders').first().n,1);
+assert.equal(env.DB.prepare('SELECT * FROM live_orders WHERE order_id=?').bind(orderId).first().customer_email,'buyer@example.com');
 const model=syntheticApprovedModel(fixture);
 const fakeSign='0'.repeat(64);
 let payment=await call('POST','/api/orders/verify',{
@@ -263,18 +176,18 @@ payment=await call('POST','/api/orders/verify',{
 });
 assert.equal(payment.status,200);
 const access=payment.access_token;assert.match(access,/^[a-f0-9]{64}$/);
-assert.notEqual(env.DB.orders.get(orderId).token_hash,access);
+assert.notEqual(env.DB.prepare('SELECT * FROM live_orders WHERE order_id=?').bind(orderId).first().token_hash,access);
 const auth={Authorization:'Bearer '+access};
 const attempt=await call('POST','/api/plans/finalize',
   {answers:{...fixture,diet:'vegan'}},site,env,auth);
 assert.equal(attempt.status,409);
-assert.equal(env.DB.plans.size,0);
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM live_plans').first().n,0);
 const first=await call('POST','/api/plans/finalize',
   {answers:fixture},site,env,auth);
-assert.equal(first.status,200);assert.equal(env.DB.plans.size,1);
+assert.equal(first.status,200);assert.equal(env.DB.prepare('SELECT count(*) AS n FROM live_plans').first().n,1);
 assert.equal(first.emailDelivery,'sent');
 assert.equal(state.mailSentCount,1);
-assert(env.DB.orders.get(orderId).email_sent_at);
+assert(env.DB.prepare('SELECT * FROM live_orders WHERE order_id=?').bind(orderId).first().email_sent_at);
 const duplicate=await call('POST','/api/plans/finalize',
   {answers:{...fixture,diet:'vegan'}},site,env,auth);
 assert.equal(duplicate.status,200);
@@ -316,16 +229,16 @@ async function signWebhook(raw,secret=env.RAZORPAY_WEBHOOK_SECRET){
 }
 bad=await webhookReq(raw,'0'.repeat(64));
 assert.equal(bad.status,401);
-assert.equal(env.DB.blocked.size,0);
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM blocked_payments').first().n,0);
 const signature=await signWebhook(raw);
 const success=await webhookReq(raw,signature);
 assert.equal(success.status,200);assert.equal(success.processed,true);
-assert.equal(env.DB.blocked.size,1);
-assert.equal(env.DB.events.size,1);
-assert(env.DB.orders.get(orderId).revoked_at);
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM blocked_payments').first().n,1);
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM razorpay_webhook_events').first().n,1);
+assert(env.DB.prepare('SELECT * FROM live_orders WHERE order_id=?').bind(orderId).first().revoked_at);
 const repeat=await webhookReq(raw,signature);
 assert.equal(repeat.status,200);assert.equal(repeat.duplicate,true);
-assert.equal(env.DB.events.size,1);
+assert.equal(env.DB.prepare('SELECT count(*) AS n FROM razorpay_webhook_events').first().n,1);
 assert.equal((await call('GET','/api/plans/me',undefined,site,salesPaused,auth)).status,401);
 assert.equal((await call('POST','/api/orders/verify',{
   razorpay_order_id:orderId,razorpay_payment_id:paymentId,
@@ -341,7 +254,7 @@ const realResponse=await actualApp.fetch(req('POST','/api/orders',
   {answers:realInput,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'}),env);
 assert.equal(realResponse.status,422,
   'Current experimental fitness engine must not be allowed to charge real money');
-const limitEnv={...env,DB:new FakeDB()};
+const limitEnv={...env,DB:new TestD1()};
 for(let i=0;i<20;i++){
   const accepted=await call('POST','/api/orders',body,site,limitEnv);
   assert.equal(accepted.status,201);
@@ -349,6 +262,6 @@ for(let i=0;i<20;i++){
 const throttled=await call('POST','/api/orders',body,site,limitEnv);
 assert.equal(throttled.status,429);
 assert.equal(throttled.error,'too_many_checkout_attempts');
-assert.equal(limitEnv.DB.limits.size,1);
+assert.equal(limitEnv.DB.prepare('SELECT count(*) AS n FROM checkout_limits').first().n,1);
 
 console.log('PASS: real-key-only gates, exact-origin CORS, real Turnstile action, fixed INR99, verified capture, one immutable plan, post-pause recovery, signed refund revocation and rate-limited checkout and no-sales with unreviewed content.');

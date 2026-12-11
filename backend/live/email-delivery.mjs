@@ -15,12 +15,14 @@ const urlValid=value=>{
       !u.search&&!u.hash;
   }catch{return false;}
 };
-export function mailReady(env) {
-  return env?.EMAIL_DELIVERY_READY==='true' &&
-    urlValid(env.EMAIL_WEBAPP_URL) &&
-    typeof env.EMAIL_BRIDGE_SECRET==='string' &&
-    env.EMAIL_BRIDGE_SECRET.length>=32;
+export function mailGates(env){
+  return {
+    ...(env.PAYMENT_MODE==='test'?{}:{EMAIL_DELIVERY_READY:env.EMAIL_DELIVERY_READY==='true'}),
+    EMAIL_WEBAPP_URL:urlValid(env.EMAIL_WEBAPP_URL),
+    EMAIL_BRIDGE_SECRET:typeof env.EMAIL_BRIDGE_SECRET==='string'&&env.EMAIL_BRIDGE_SECRET.length>=32
+  };
 }
+export function mailReady(env){return Object.values(mailGates(env)).every(Boolean);}
 function encodedPdf(bytes){
   if(!(bytes instanceof Uint8Array)||bytes.length<100||
       bytes.length>4_000_000||
@@ -38,18 +40,20 @@ async function shaSignature(payload,secret,cryptoAPI){
     'HMAC',key,new TextEncoder().encode(JSON.stringify(payload))));
   return [...raw].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
-export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThis.crypto,orderId,email,plan}){
+export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThis.crypto,orderId,email,generation=0,plan}){
   if(!mailReady(env))throw Error('Email delivery not configured');
   if(typeof orderId!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(orderId))
     throw Error('Invalid order');
   if(typeof email!=='string'||email.length>254||!emailFormat.test(email))
     throw Error('Invalid recipient');
-  if(plan?.details?.suitableForSale!==true)
+  const test=env.PAYMENT_MODE==='test';
+  if(test?plan?.testOrder!==orderId:(plan?.details?.suitableForSale!==true||plan.testOrder))
     throw Error('Cannot email unapproved content');
   if(!PdfWriter||typeof PdfWriter.exportDocument!=='function')
     throw Error('PDF generator missing');
   const message={
     order_id:orderId,
+    mode:test?'test':'live',generation,
     email:email.toLowerCase(),
     filename:'lean-is-law-purchased-plan.pdf',
     pdf_base64:encodedPdf(PdfWriter.exportDocument(plan))

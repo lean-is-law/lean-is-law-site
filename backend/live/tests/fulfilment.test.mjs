@@ -1,0 +1,153 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createHmac} from 'node:crypto';
+import vm from 'node:vm';
+import {createLiveApp} from '../live-worker.mjs';
+import Pdf from '../../../dist/plan-pdf.js';
+import {TestD1} from './sqlite-d1.mjs';
+
+const testConfig=JSON.parse(readFileSync(new URL('../wrangler.payments-test.jsonc',import.meta.url)));
+const template=readFileSync(new URL('../gmail-apps-script.gs',import.meta.url),'utf8');
+const order='order_A1234567890123',pay='pay_B1234567890123';
+const answers={age:'28',limitations:'none',goal:'muscle',height:'175',weight:'75',
+  experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',
+  activity:'mixed',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',
+  prep:'20',budget:'250',obstacle:'consistency'};
+const hmac=(s,key)=>createHmac('sha256',key).update(s).digest('hex');
+
+function setup(){
+  const db=new TestD1();
+  const env={...testConfig.vars,PAYTEST_DB:db,TEST_RECIPIENT_EMAIL:'buyer@example.com',
+    RAZORPAY_KEY_ID:'rzp_test_fixture',RAZORPAY_KEY_SECRET:'fixture-secret',RAZORPAY_WEBHOOK_SECRET:'fixture-webhook',
+    TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ORDER_RATE_LIMIT_SALT:'fixture-only-salt-for-order-tests',
+    EMAIL_WEBAPP_URL:'https://script.google.com/macros/s/mock123456789abcdef/exec',
+    EMAIL_BRIDGE_SECRET:'fixture-only-mail-bridge-secret-12345',ADMIN_TOKEN:'fixture-support-authentication-123456789'};
+  const state={now:1_800_000_000_000,quota:100,mail:[],providerCalls:[],payment:{
+    id:pay,order_id:order,amount:9900,currency:'INR',status:'captured',captured:true,amount_refunded:0}};
+  const props=new Map([['EMAIL_BRIDGE_SECRET',env.EMAIL_BRIDGE_SECRET]]);
+  const script={PropertiesService:{getScriptProperties:()=>({
+    getProperty:k=>props.get(k),setProperty:(k,v)=>props.set(k,v)})},
+    ContentService:{MimeType:{JSON:'json'},createTextOutput:text=>({setMimeType:()=>JSON.parse(text)})},
+    Utilities:{computeHmacSha256Signature:(s,k)=>Array.from(Buffer.from(hmac(s,k),'hex')),
+      base64Decode:s=>Buffer.from(s,'base64'),newBlob:bytes=>bytes},
+    LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+    MailApp:{getRemainingDailyQuota:()=>state.quota,sendEmail:m=>state.mail.push(m)}};
+  vm.runInNewContext(template,script);
+  const fetcher=async(url,options)=>{
+    state.providerCalls.push(url);
+    if(url===env.EMAIL_WEBAPP_URL){
+      state.lastMessage=options.body;
+      return Response.json(script.doPost({postData:{contents:options.body}}));
+    }
+    if(url.endsWith('/siteverify'))return Response.json({success:true,hostname:'example.com'});
+    if(url.endsWith('/v1/orders'))return Response.json({id:order,...JSON.parse(options.body)});
+    if(url.endsWith('/orders/'+order+'/payments'))return Response.json({items:[state.payment]});
+    if(url.endsWith('/payments/'+pay))return Response.json(state.payment);
+    throw Error('Unexpected provider URL');
+  };
+  const app=createLiveApp({fetcher,clock:()=>state.now});
+  const request=(path,options={},config=env,hostname=config.EXPECTED_WORKER_HOSTNAME)=>app.fetch(new Request(
+    'https://'+hostname+path,{...options,headers:{Origin:env.PUBLIC_ORIGIN,'content-type':'application/json',
+      'cf-connecting-ip':'203.0.113.8',...options.headers}}),config);
+  const post=(path,body,token)=>request(path,{method:'POST',body:JSON.stringify(body),headers:token?{Authorization:'Bearer '+token}:{}});
+  const start=()=>post('/api/orders',{answers,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+  const verify=()=>post('/api/orders/verify',{razorpay_payment_id:pay,razorpay_order_id:order,
+    razorpay_signature:hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET)});
+  const finalize=token=>post('/api/plans/finalize',{answers},token);
+  const webhook=(event='payment.captured',eventId='evt_capture00001',tamper=false)=>{
+    const body=JSON.stringify({event,payload:{order:{entity:{id:order}},payment:{entity:{id:pay,order_id:order}},
+      refund:{entity:{payment_id:pay}},dispute:{entity:{payment_id:pay}}}});
+    return request('/api/webhooks/razorpay',{method:'POST',body:body+(tamper?' ':''),
+      headers:{'x-razorpay-signature':hmac(body,env.RAZORPAY_WEBHOOK_SECRET),'x-razorpay-event-id':eventId}});
+  };
+  return {db,env,state,script,start,verify,finalize,webhook,post,request,tick:()=>app.scheduled({},env),
+    plan:()=>db.prepare('SELECT plan_json FROM live_plans').first()?.plan_json};
+}
+test('test gates enforce isolated host, origin, DB binding, test key and configured test inbox',async()=>{
+  const t=setup();
+  const status=await (await t.request('/api/status')).json();
+  assert.equal(status.mode,'test');assert.equal(status.checkoutReady,true);assert.deepEqual(status.missingGates,[]);
+  for(const override of [{PAYTEST_DB:null,DB:t.db},{RAZORPAY_KEY_ID:'rzp_live_fixture'},{EMAIL_WEBAPP_URL:''}]){
+    const cfg={...t.env,...override};
+    assert.equal((await t.request('/api/orders',{method:'POST'},cfg)).status,503);
+    const result=await (await t.request('/api/status',{},cfg)).json();
+    assert(result.missingGates.length);assert(!JSON.stringify(result).includes('fixture'));
+  }
+  for(const override of [{EXPECTED_WORKER_HOSTNAME:'leanislaw-payments-live.therealaarkay.workers.dev'},
+    {PAYMENT_MODE:'invalid'},{PUBLIC_ORIGIN:'https://leanislaw.therealaarkay.workers.dev'}]){
+    assert.equal((await t.request('/api/orders',{method:'POST'},{...t.env,...override})).status,503);
+  }
+  assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
+  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+});
+test('tab closed: signed webhook alone saves one checkout snapshot and mails identical watermarked bytes',async()=>{
+  const t=setup();assert.equal((await t.start()).status,201);
+  const snapshot=t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json;
+  assert(!Object.hasOwn(JSON.parse(snapshot).profile,'height'));assert(!Object.hasOwn(JSON.parse(snapshot).profile,'weight'));
+  assert.equal((await t.webhook('payment.captured',undefined,true)).status,401);assert(!t.plan());
+  assert.equal((await t.webhook()).status,200);assert.equal((await (await t.webhook()).json()).duplicate,true);
+  assert.equal((await t.webhook('order.paid','evt_order_paid02')).status,200);
+  assert.equal(t.plan(),snapshot);assert.equal(t.state.mail.length,1);
+  const email=t.state.mail[0];assert.match(email.subject,/^\[TEST\]/);assert.equal(email.to,'buyer@example.com');
+  const bytes=email.attachments[0];assert.deepEqual(bytes,Buffer.from(Pdf.exportDocument(JSON.parse(snapshot))));
+  const pdf=bytes.toString('latin1'),pages=(pdf.match(/\/Type \/Page /g)||[]).length;
+  assert(pages>1);assert.equal(pdf.split('TEST - NOT FOR SALE').length-1,pages);
+  assert.equal(pdf.split('Test order '+order).length-1,pages);
+  const message=JSON.parse(t.state.lastMessage);
+  assert(t.script.doPost({postData:{contents:t.state.lastMessage}}).duplicate);
+  message.message.mode='live';
+  assert.equal(t.script.doPost({postData:{contents:JSON.stringify(message)}}).ok,false);
+});
+for(const sequence of ['browser-first','webhook-first','concurrent']){
+  test(sequence+' yields one immutable plan, one email and working recovery',async()=>{
+    const t=setup();await t.start();
+    if(sequence==='webhook-first')await t.webhook();
+    const proof=await (await t.verify()).json();assert.match(proof.access_token,/^[0-9a-f]{64}$/);
+    if(sequence==='browser-first'){await t.finalize(proof.access_token);await t.webhook();}
+    else await Promise.all([t.webhook(),t.finalize(proof.access_token)]);
+    const restored=await (await t.request('/api/plans/me',{headers:{Authorization:'Bearer '+proof.access_token}})).json();
+    assert.equal(JSON.stringify(restored.plan),t.plan());assert.equal(t.state.mail.length,1);
+    assert(!t.state.mail[0].body.includes(proof.access_token));
+  });
+}
+for(const mutation of [{amount:9800},{order_id:'order_different'},{currency:'USD'},{amount_refunded:9900},{id:'pay_different'}]){
+  test('reject mismatched capture '+JSON.stringify(mutation),async()=>{
+    const t=setup();await t.start();Object.assign(t.state.payment,mutation);
+    assert.equal((await t.webhook()).status,409);assert(!t.plan());assert.equal(t.state.mail.length,0);
+  });
+}
+test('refund policy and a pre-capture dispute govern access',async()=>{
+  for(const [kind,refunded,partialOptIn,blocked] of [['payment.dispute.created',0,false,true],
+    ['refund.processed',400,false,false],['refund.processed',400,true,true],['payment.refunded',9900,false,true]]){
+    const t=setup();await t.start();t.state.payment.amount_refunded=refunded;
+    t.env.REVOKE_ON_PARTIAL_REFUND=String(partialOptIn);await t.webhook(kind,'evt_reversal0001');
+    const capture=await t.webhook();
+    assert.equal(capture.status,blocked?409:200);assert.equal(Boolean(t.plan()),!blocked);
+  }
+});
+test('cron reconciles missing webhook, finishes interrupted verify and purges expired unpaid data',async()=>{
+  const t=setup();await t.start();await t.tick();assert(!t.plan());
+  t.state.now+=11*60000;t.state.quota=0;await t.tick();assert(t.plan());assert.equal(t.state.mail.length,0);
+  t.state.now+=15*60000;t.state.quota=10;await t.tick();await t.tick();assert.equal(t.state.mail.length,1);
+  const interrupted=setup();await interrupted.start();await interrupted.verify();await interrupted.tick();
+  assert(interrupted.plan());assert.equal(interrupted.state.mail.length,1);
+  const old=setup();await old.start();old.state.now+=8*86400000;await old.tick();
+  assert.equal(old.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
+  assert(!old.plan());assert(!old.state.providerCalls.some(u=>u.endsWith('/payments')));
+});
+test('support resend requires bearer, is throttled, refuses revoked orders and uses a new signed delivery generation',async()=>{
+  const t=setup();await t.start();await t.webhook();
+  const send=(token,body={order_id:order})=>t.post('/api/admin/resend-email',body,token);
+  assert.equal((await send('incorrect')).status,401);
+  assert.equal((await send(t.env.ADMIN_TOKEN,{order_id:order,email:'bad'})).status,400);
+  t.state.quota=0;assert.equal((await send(t.env.ADMIN_TOKEN)).status,202);
+  t.state.now+=15*60000;t.state.quota=10;await t.tick();assert.equal(t.state.mail.length,2);
+  assert.deepEqual(t.state.mail[0].attachments[0],t.state.mail[1].attachments[0]);
+  t.env.TEST_RECIPIENT_EMAIL='corrected@example.com';
+  assert.equal((await send(t.env.ADMIN_TOKEN,{order_id:order,email:'corrected@example.com'})).status,200);
+  assert.equal(t.state.mail.at(-1).to,'corrected@example.com');
+  await t.webhook('payment.dispute.created','evt_dispute00001');assert.equal((await send(t.env.ADMIN_TOKEN)).status,409);
+  let result;for(let i=0;i<21;i++)result=await send('bad');
+  assert.equal(result.status,429);
+});

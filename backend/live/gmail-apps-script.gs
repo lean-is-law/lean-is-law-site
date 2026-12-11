@@ -27,6 +27,9 @@ function validate_(value) {
   if(typeof value.order_id!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(value.order_id))return false;
   if(typeof value.email!=='string'||value.email.length>254||
      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email))return false;
+  // Accept the original signed live format during the deployment transition.
+  if(value.mode!==undefined && value.mode!=='live' && value.mode!=='test')return false;
+  if(value.generation!==undefined && (!Number.isSafeInteger(value.generation)||value.generation<0))return false;
   if(value.filename!=='lean-is-law-purchased-plan.pdf')return false;
   if(typeof value.pdf_base64!=='string'||value.pdf_base64.length<150||
      value.pdf_base64.length>5500000||
@@ -51,7 +54,7 @@ function doPost(e) {
   try{
     lock.waitLock(25000);
     var props=PropertiesService.getScriptProperties();
-    var key='sent_'+msg.order_id;
+    var key=(msg.mode==='test'?'test_sent_':'sent_')+msg.order_id+(msg.generation?'_'+msg.generation:'');
     if(props.getProperty(key))return reply_({ok:true,order_id:msg.order_id,duplicate:true});
     if(MailApp.getRemainingDailyQuota()<1)
       return reply_({ok:false,error:'mail_daily_limit'});
@@ -63,7 +66,7 @@ function doPost(e) {
     var blob=Utilities.newBlob(bytes,'application/pdf',msg.filename);
     MailApp.sendEmail({
       to:msg.email,
-      subject:'Your Lean is Law personalised PDF plan',
+      subject:(msg.mode==='test'?'[TEST] ':'')+'Your Lean is Law personalised PDF plan',
       body:'Your ₹99 Lean is Law personalised plan is attached. You may save or print this PDF for your personal use.\n\nIf you need assistance, email therealaarkay@gmail.com and include your order reference: '+msg.order_id+'\n\nDo not reply with passwords, OTPs, private recovery codes or bank information.',
       name:'Lean is Law',
       replyTo:'therealaarkay@gmail.com',
