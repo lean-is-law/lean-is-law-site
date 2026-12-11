@@ -29,7 +29,8 @@
         window.LeanPlanPersonalizer.build(answers));
       const p=model.profile||{};
       return model.status==='draft' &&
-        model.details?.suitableForSale===true &&
+        (cfg.mode==='test'||model.details?.suitableForSale===true) &&
+        model.workout?.status==='example'&&model.food?.status==='example' &&
         p.age>=18&&p.age<65&&p.limitations==='none'&&
         p.allergyStatus==='none'&&!p.allergies&&!p.avoid &&
         p.equipment!=='other';
@@ -102,7 +103,7 @@
       say('Creating a secure ₹99 order on the server…');
       const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token});
       if(session!==current)return;
-      if(!order.razorpay_key_id?.startsWith('rzp_live_')||
+      if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
         throw Error('Checkout could not confirm the correct amount');
       const checkout=new window.Razorpay({
@@ -129,10 +130,11 @@
         }
       });
       checkout.open();
-      say('Secure Razorpay Live Mode checkout opened. Check the amount before paying.');
-    }catch{
+      say(cfg.mode==='test'?'Razorpay test checkout opened. Use a test payment method.':'Secure Razorpay checkout opened. Check the amount before paying.');
+    }catch(error){
       if(session===current){
         current.busy=false;if(btn)btn.disabled=false;
+        if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
         say('Checkout could not start. No payment was initiated. Please try again or contact support.');
       }
     }

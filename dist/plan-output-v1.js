@@ -113,7 +113,7 @@
       '<ol class="v1-habits">'+(habit.actions || []).map(a=>'<li>'+escape(a)+'</li>').join('')+'</ol></section>';
   }
 
-  function markup(model) {
+  function markup(model,paidPreview=false) {
     const root='<div class="v1-layout"><div class="v1-hero">'+
       '<p class="v1-kicker">LEAN IS LAW / YOUR PLAN DRAFT</p>'+
       '<h2 tabindex="-1" data-outline-heading>A plan shaped by your answers.</h2>'+
@@ -153,6 +153,15 @@
       '<span><strong>Available:</strong> '+escape(p.days)+' days × '+escape(p.minutes)+' minutes</span>'+
       '<span><strong>Diet:</strong> '+escape(p.diet)+'</span>'+
       '</section>';
+    if(paidPreview && window.LeanPlanPDF?.eligible(model)){
+      const week=model.details.weeks?.[0];
+      const days=model.workout.schedule.slice(0,2).map((day,i)=>
+        '<article><h4>'+escape(day.day)+' · '+escape(day.title)+'</h4><p>'+escape(day.focus||day.activityOption)+'</p>'+
+        '<p>'+escape(model.food.days[i]?.lunch||'')+'</p></article>').join('');
+      return root+summary+'<section class="v1-part"><h3>'+escape(week?.title||'Week 1')+'</h3><p>'+
+        escape(week?.action)+'</p>'+days+'<a class="button dark-button" href="/live-checkout.html">Get my full plan PDF - ₹99</a></section>'+
+        '<button type="button" class="secondary-button" id="back-to-profile">Back to my answers</button></div>';
+    }
     return root+summary+workoutMarkup(model)+foodMarkup(model)+supportingMarkup(model)+habitsMarkup(model)+
       '<section class="v1-part v1-boundary"><h3>Before this can be sold</h3>'+
       '<p>This prototype does not interpret health conditions, recommend calorie targets or meal portions, confirm food prices, or enforce paid single-use access. '+
@@ -171,7 +180,12 @@
     const model=window.LeanPlanDetails && typeof window.LeanPlanDetails.enrich==='function'
       ? window.LeanPlanDetails.enrich(draft) : draft;
     models.set(container,model);
-    container.innerHTML=markup(model);
+    if(window.LeanLaunchReady){
+      container.innerHTML='<p role="status" data-outline-heading tabindex="-1">Preparing your preview…</p>';
+      window.LeanLaunchReady.then(ready=>{
+        if(models.get(container)===model)container.innerHTML=markup(model,ready);
+      });
+    }else container.innerHTML=markup(model);
     if (!container.dataset.planV1Bound) {
       container.dataset.planV1Bound='true';
       container.addEventListener('click',event=>{

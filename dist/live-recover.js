@@ -1,11 +1,12 @@
 (function(){
 'use strict';
-const base='https://leanislaw-payments-live.therealaarkay.workers.dev';
+const base=window.LeanPaymentSite?.api;
 const $=id=>document.getElementById(id);
 let saved=null,busy=false;
 const say=text=>$('status').textContent=text;
 $('restore').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
+  if(!base){say('Recovery is unavailable on this website.');return;}
   const token=$('code').value.trim().toLowerCase();
   if(!/^[a-f0-9]{64}$/.test(token)){
     say('Enter the full 64-character code given after your payment.');return;
