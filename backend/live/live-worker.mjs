@@ -3,14 +3,14 @@
  * leanislaw-staging Workers. Do not deploy until public policy, content,
  * security, recovery, refund and chargeback reviews are complete.
  *
- * NEVER put test keys or dummy Turnstile credentials into this Worker.
+ * Test mode uses a dedicated hostname, database binding and test key pair.
  */
 import Personalizer from '../../dist/personalization-v1.js';
 import Details from '../../dist/plan-details.js';
-import {mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
+import {validCustomerEmail,mailGates,mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
-  checkoutSignature,constantTimeHexMatch,randomAccessToken,sha256Hex,
+  checkoutSignature,constantTimeHexMatch,sha256Hex,
   verifyCheckoutSignature,capturedPaymentMatches,createCheckoutReceipt
 } from '../payment-core.mjs';
 
@@ -29,35 +29,44 @@ const isHTTPSOrigin=origin=>{
   try{const u=new URL(origin);return u.protocol==='https:' && u.origin===origin;}
   catch{return false;}
 };
-function releaseReady(e){
-  return Boolean(e && e.DB && /^rzp_live_/.test(e.RAZORPAY_KEY_ID||'') &&
-    typeof e.RAZORPAY_KEY_SECRET==='string' && e.RAZORPAY_KEY_SECRET.length>0 &&
-    typeof e.RAZORPAY_WEBHOOK_SECRET==='string' && e.RAZORPAY_WEBHOOK_SECRET.length>0 &&
-    typeof e.TURNSTILE_SECRET==='string' && e.TURNSTILE_SECRET.length>0 &&
-    typeof e.TURNSTILE_SITE_KEY==='string' && e.TURNSTILE_SITE_KEY.length>0 &&
-    typeof e.ORDER_RATE_LIMIT_SALT==='string' && e.ORDER_RATE_LIMIT_SALT.length>=24 &&
-    e.TURNSTILE_EXPECTED_ACTION==='lean_checkout' &&
-    isHTTPSOrigin(e.PUBLIC_ORIGIN) &&
-    new URL(e.PUBLIC_ORIGIN).hostname===e.TURNSTILE_EXPECTED_HOSTNAME &&
-    typeof e.APPROVED_RULES_VERSION==='string' &&
-    e.APPROVED_RULES_VERSION.length>0 &&
-    e.APPROVED_RULES_VERSION!=='NO_APPROVED_MODEL_YET' &&
-    mailReady(e) &&
-    e.LIVE_PAYMENTS_ENABLED==='true' &&
-    e.CONTENT_REVIEW_APPROVED==='true' &&
-    e.POLICY_PAGES_PUBLISHED==='true' &&
-    e.SECURITY_REVIEW_APPROVED==='true' &&
-    e.FULFILMENT_READY==='true');
+const domain='.therealaarkay.workers.dev';
+const isTest=env=>env.PAYMENT_MODE==='test';
+const mode=env=>env.PAYMENT_MODE??'live';
+const publicOrigin=env=>'https://leanislaw'+(isTest(env)?'-staging':'')+domain;
+function deploymentMatches(env){
+  return ['live','test'].includes(mode(env))&&
+    env.EXPECTED_WORKER_HOSTNAME==='leanislaw-payments-'+mode(env)+domain&&env.PUBLIC_ORIGIN===publicOrigin(env);
 }
+function deploymentEnv(env){
+  // The test deployment has a different binding name. Never fall back to the live DB.
+  return isTest(env)?{...env,DB:env.PAYTEST_DB}:env;
+}
+const keyMatches=e=>typeof e.RAZORPAY_KEY_ID==='string'&&e.RAZORPAY_KEY_ID.startsWith(isTest(e)?'rzp_test_':'rzp_live_');
+const dummySecret=value=>/^[123]x0{31}AA$/.test(value);
+const dummySite=value=>/^[123]x0{20}(AA|AB|BB|FF)$/.test(value);
+function gates(e){
+  const result={
+    DB:Boolean(e.DB),PAYMENT_MODE:deploymentMatches(e),RAZORPAY_KEY_ID:keyMatches(e),
+    RAZORPAY_KEY_SECRET:Boolean(e.RAZORPAY_KEY_SECRET),RAZORPAY_WEBHOOK_SECRET:Boolean(e.RAZORPAY_WEBHOOK_SECRET),
+    TURNSTILE_SECRET:Boolean(e.TURNSTILE_SECRET)&&(isTest(e)||!dummySecret(e.TURNSTILE_SECRET)),
+    TURNSTILE_SITE_KEY:Boolean(e.TURNSTILE_SITE_KEY)&&!e.TURNSTILE_SITE_KEY.startsWith('CREATE_')&&
+      (isTest(e)||!dummySite(e.TURNSTILE_SITE_KEY)),
+    TURNSTILE_EXPECTED_ACTION:e.TURNSTILE_EXPECTED_ACTION==='lean_checkout',
+    TURNSTILE_EXPECTED_HOSTNAME:e.PUBLIC_ORIGIN==='https://'+e.TURNSTILE_EXPECTED_HOSTNAME,
+    ORDER_RATE_LIMIT_SALT:typeof e.ORDER_RATE_LIMIT_SALT==='string'&&e.ORDER_RATE_LIMIT_SALT.length>=24,
+    ...(isTest(e)?{TEST_RECIPIENT_EMAIL:validCustomerEmail(e.TEST_RECIPIENT_EMAIL)}:{}),
+    ...mailGates(e)
+  };
+  if(!isTest(e)){
+    result.APPROVED_RULES_VERSION=Boolean(e.APPROVED_RULES_VERSION)&&e.APPROVED_RULES_VERSION!=='NO_APPROVED_MODEL_YET';
+    for(const flag of ['LIVE_PAYMENTS_ENABLED','CONTENT_REVIEW_APPROVED','POLICY_PAGES_PUBLISHED',
+      'SECURITY_REVIEW_APPROVED','FULFILMENT_READY'])result[flag]=e[flag]==='true';
+  }
+  return result;
+}
+function releaseReady(e){return Object.values(gates(e)).every(Boolean);}
 function webhookReady(e){
-  return Boolean(e && e.DB && /^rzp_live_/.test(e.RAZORPAY_KEY_ID||'') &&
-    typeof e.RAZORPAY_KEY_SECRET==='string'&& e.RAZORPAY_KEY_SECRET &&
-    typeof e.RAZORPAY_WEBHOOK_SECRET==='string'&& e.RAZORPAY_WEBHOOK_SECRET);
-}
-function validCustomerEmail(value){
-  return typeof value==='string' && value.length>=5 && value.length<=254 &&
-    /^[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value) &&
-    !value.includes('..');
+  return deploymentMatches(e)&&e.DB&&keyMatches(e)&&e.RAZORPAY_KEY_SECRET&&e.RAZORPAY_WEBHOOK_SECRET;
 }
 function validApprovedModel(model,env){
   const p=model?.profile;
@@ -65,8 +74,8 @@ function validApprovedModel(model,env){
     model.status==='draft' &&
     model.workout?.status==='example' &&
     model.food?.status==='example' &&
-    model.details?.suitableForSale===true &&
-    model.rulesVersion===env.APPROVED_RULES_VERSION &&
+    (isTest(env)?typeof model.details?.suitableForSale==='boolean':
+      model.details?.suitableForSale===true && model.rulesVersion===env.APPROVED_RULES_VERSION) &&
     p.age>=18&&p.age<65&&p.limitations==='none'&&
     p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&
     p.equipment!=='other');
@@ -75,11 +84,12 @@ function approvedModel(answers){
   if(!answers || Array.isArray(answers) || typeof answers!=='object')return null;
   return Details.enrich(Personalizer.build(answers));
 }
-function savedModel(model,env){
+function savedModel(model,env,orderId){
   if(!validApprovedModel(model,env))throw Error('Unapproved model');
   const {profile:p}=model;
   return {
     status:'draft',
+    ...(isTest(env)?{testOrder:orderId}:{}),
     rulesVersion:model.rulesVersion,
     profile:{
       age:p.age,goal:p.goal,equipment:p.equipment,experience:p.experience,
@@ -117,16 +127,18 @@ async function turnstileValid(request,env,fetcher,token){
   });
   if(!response.ok)return false;
   const result=await response.json();
+  if(isTest(env)&&dummySecret(env.TURNSTILE_SECRET)&&dummySite(env.TURNSTILE_SITE_KEY))
+    return result?.success===true&&result.hostname==='example.com'&&!result.action;
   return result?.success===true &&
     result.hostname===env.TURNSTILE_EXPECTED_HOSTNAME &&
     result.action===env.TURNSTILE_EXPECTED_ACTION;
 }
-async function orderAllowed(request,env,cryptoAPI,clock){
+async function orderAllowed(request,env,cryptoAPI,clock,scope='checkout'){
   const ip=request.headers.get('cf-connecting-ip')||'';
   // A real Cloudflare request must carry a valid client IP.
   if(!/^[0-9a-fA-F:.]{3,70}$/.test(ip))return false;
   const bucket=Math.floor(clock()/3600000);
-  const hash=await sha256Hex(env.ORDER_RATE_LIMIT_SALT+'|'+ip+'|'+bucket,cryptoAPI);
+  const hash=await sha256Hex(env.ORDER_RATE_LIMIT_SALT+'|'+scope+'|'+ip+'|'+bucket,cryptoAPI);
   await env.DB.prepare(
     'INSERT OR IGNORE INTO checkout_limits(bucket_key,attempts,expires_at) VALUES(?,0,?)'
   ).bind(hash,(bucket+2)*3600000).run();
@@ -153,7 +165,7 @@ async function tokenOrder(request,env,cryptoAPI){
   if(!bearer)return null;
   const digest=await sha256Hex(bearer,cryptoAPI);
   const order=await env.DB.prepare(
-    'SELECT order_id,profile_digest,paid_at,revoked_at FROM live_orders '+
+    'SELECT order_id,profile_digest,payment_id,pending_plan_json,paid_at,revoked_at FROM live_orders '+
     'WHERE token_hash=? LIMIT 1'
   ).bind(digest).first();
   return order?.paid_at&&!order.revoked_at ? {order,hash:digest}:null;
@@ -166,28 +178,91 @@ async function readPlan(env,id){
 async function emailSavedOrder(env,fetcher,cryptoAPI,clock,orderId,plan){
   if(!mailReady(env))return 'not_configured';
   const row=await env.DB.prepare(
-    'SELECT customer_email,email_sent_at,email_attempted_at FROM live_orders WHERE order_id=? LIMIT 1'
+    'SELECT customer_email,email_generation,email_sent_at,email_attempted_at FROM live_orders WHERE order_id=? LIMIT 1'
   ).bind(orderId).first();
   if(!row||!row.customer_email)return 'pending';
   if(row.email_sent_at)return 'sent';
   const now=clock();
   // Allow retries after two minutes. Concurrent calls cannot both start a send.
   const claimed=await env.DB.prepare(
-    'UPDATE live_orders SET email_attempted_at=? WHERE order_id=? AND email_sent_at IS NULL '+
+    'UPDATE live_orders SET email_attempted_at=? WHERE order_id=? AND revoked_at IS NULL AND email_generation=? AND email_sent_at IS NULL '+
     'AND (email_attempted_at IS NULL OR email_attempted_at<?)'
-  ).bind(now,orderId,now-120000).run();
+  ).bind(now,orderId,row.email_generation,now-120000).run();
   if(claimed.meta?.changes!==1)return 'pending';
   try{
-    await deliverPurchasedPdf({env,fetcher,cryptoAPI,orderId,email:row.customer_email,plan});
+    await deliverPurchasedPdf({env,fetcher,cryptoAPI,orderId,email:row.customer_email,generation:row.email_generation,plan});
     await env.DB.prepare(
-      'UPDATE live_orders SET email_sent_at=? WHERE order_id=? AND email_sent_at IS NULL'
-    ).bind(clock(),orderId).run();
+      'UPDATE live_orders SET email_sent_at=? WHERE order_id=? AND email_generation=? AND email_sent_at IS NULL'
+    ).bind(clock(),orderId,row.email_generation).run();
     return 'sent';
   }catch{
     // Do not fail the customer's already-captured purchase or leak provider info.
     // The saved plan remains downloadable; retry after the backoff interval.
     return 'pending';
   }
+}
+function eligibleCapture(payment,orderId,env){
+  if(capturedPaymentMatches(payment,orderId))return true;
+  return env.REVOKE_ON_PARTIAL_REFUND!=='true' && Number.isSafeInteger(payment?.amount_refunded) &&
+    payment.amount_refunded>0 && payment.amount_refunded<AMOUNT_PAISE &&
+    (payment.refund_status==='partial'||!payment.refund_status) &&
+    capturedPaymentMatches({...payment,amount_refunded:0,refund_status:null},orderId);
+}
+// Check the block list in the write so a racing refund wins.
+function markPaid(env,orderId,paymentId,now,tokenHash=null){
+  return env.DB.prepare(
+    'UPDATE live_orders SET payment_id=?,paid_at=COALESCE(paid_at,?),token_hash=COALESCE(?,token_hash) '+
+    'WHERE order_id=? AND (payment_id IS NULL OR payment_id=?) AND revoked_at IS NULL '+
+    'AND (? IS NULL OR token_hash IS NULL OR token_hash=?) '+
+    'AND amount_paise=? AND currency=? AND NOT EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?)'
+  ).bind(paymentId,now,tokenHash,orderId,paymentId,tokenHash,tokenHash,AMOUNT_PAISE,CURRENCY,paymentId);
+}
+function insertPlan(env,orderId,paymentId,now){
+  return env.DB.prepare(
+    'INSERT INTO live_plans(order_id,plan_json,created_at) SELECT order_id,pending_plan_json,? '+
+    'FROM live_orders WHERE order_id=? AND payment_id=? AND pending_plan_json IS NOT NULL '+
+    'AND paid_at IS NOT NULL AND revoked_at IS NULL '+
+    'AND NOT EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?) ON CONFLICT(order_id) DO NOTHING'
+  ).bind(now,orderId,paymentId,paymentId);
+}
+async function fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId){
+  const payment=await razorpay(env,fetcher,'GET','payments/'+encodeURIComponent(paymentId));
+  if(payment.id!==paymentId||!eligibleCapture(payment,orderId,env))return false;
+  const now=clock();
+  const [paid]=await env.DB.batch([markPaid(env,orderId,paymentId,now),insertPlan(env,orderId,paymentId,now)]);
+  if(!paid.meta.changes)return false;
+  const plan=await readPlan(env,orderId);
+  if(!plan)return false;
+  await emailSavedOrder(env,fetcher,cryptoAPI,clock,orderId,plan);
+  return true;
+}
+async function adminResend(request,env,fetcher,cryptoAPI,clock){
+  if(!env.DB||!mailReady(env)||!env.ORDER_RATE_LIMIT_SALT||!env.ADMIN_TOKEN||env.ADMIN_TOKEN.length<32)
+    return error(503,'support_unavailable');
+  if(!await orderAllowed(request,env,cryptoAPI,clock,'support'))return error(429,'too_many_attempts');
+  const bearer=/^Bearer ([^\s]{1,512})$/.exec(request.headers.get('authorization')||'')?.[1]||'';
+  const supplied=await sha256Hex(bearer,cryptoAPI);
+  if(!constantTimeHexMatch(await sha256Hex(env.ADMIN_TOKEN,cryptoAPI),supplied))return error(401,'unauthorized');
+  const body=await jsonBody(request,1500);
+  if(!apiId(body?.order_id,'order'))return error(400,'invalid_order_id');
+  const address=body.email===undefined?null:String(body.email).trim().toLowerCase();
+  if(address!==null&&!validCustomerEmail(address))return error(400,'invalid_customer_email');
+  if(isTest(env)&&address!==null&&address!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return error(400,'use_configured_test_inbox');
+  const orderId=body.order_id;
+  const plan=await readPlan(env,orderId);
+  if(!plan)return error(404,'saved_purchase_required');
+  // A failed or interrupted resend keeps its generation for idempotent retries.
+  // A corrected address needs a new bridge deduplication key.
+  const updated=await env.DB.prepare('UPDATE live_orders SET email_generation=email_generation+'+
+    'CASE WHEN email_sent_at IS NOT NULL OR ( ? IS NOT NULL AND customer_email<>?) THEN 1 ELSE 0 END, '+
+    'customer_email=COALESCE(?,customer_email),email_sent_at=NULL,email_attempted_at=NULL '+
+    'WHERE order_id=? AND paid_at IS NOT NULL AND revoked_at IS NULL '+
+    'AND (email_sent_at IS NOT NULL OR email_attempted_at IS NULL OR email_attempted_at<?)')
+    .bind(address,address,address,orderId,clock()-120000).run();
+  if(!updated.meta.changes)return error(409,'order_revoked_or_delivery_in_progress');
+  console.info(orderId);
+  const delivery=await emailSavedOrder(env,fetcher,cryptoAPI,clock,orderId,plan);
+  return respond({ok:true,emailDelivery:delivery},delivery==='sent'?200:202);
 }
 async function verifyWebhook(raw,signature,secret,cryptoAPI){
   if(!safeSignature(signature))return false;
@@ -200,7 +275,7 @@ async function verifyWebhook(raw,signature,secret,cryptoAPI){
 function eventPaymentId(kind,payload){
   let id=null;
   if(kind==='refund.processed')id=payload?.payload?.refund?.entity?.payment_id;
-  if(kind==='payment.refunded')id=payload?.payload?.payment?.entity?.id;
+  if(['order.paid','payment.captured','payment.refunded'].includes(kind))id=payload?.payload?.payment?.entity?.id;
   // A dispute may arrive after the seller's checkout has already completed.
   if(kind==='payment.dispute.created')id=payload?.payload?.dispute?.entity?.payment_id;
   return apiId(id,'payment')?id:null;
@@ -222,8 +297,8 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
   catch{return error(400,'bad_event');}
   const kind=event?.event;
   if(typeof kind!=='string'||kind.length>80)return error(400,'bad_event');
-  const recognized=['refund.processed','payment.refunded','payment.dispute.created'];
-  // Ignore unrelated notifications, but never produce a plan from a webhook.
+  const capture=kind==='order.paid'||kind==='payment.captured';
+  const recognized=['order.paid','payment.captured','refund.processed','payment.refunded','payment.dispute.created'];
   if(!recognized.includes(kind))return respond({ok:true,ignored:true});
   const paymentId=eventPaymentId(kind,event);
   if(!paymentId)return error(400,'missing_payment_id');
@@ -234,22 +309,32 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
   await env.DB.prepare(
     'INSERT OR IGNORE INTO razorpay_webhook_events(event_id,event_kind,received_at) VALUES(?,?,?)'
   ).bind(eventId,kind,clock()).run();
-  // Confirm actual refund from Razorpay; not just the webhook claims.
-  if(kind!=='payment.dispute.created'){
-    const payment=await razorpay(env,fetcher,'GET',
-      'payments/'+encodeURIComponent(paymentId));
-    if(payment.id!==paymentId || !Number.isFinite(payment.amount_refunded) ||
-        payment.amount_refunded<=0)return error(409,'refund_not_confirmed');
+  if(capture){
+    const orderId=kind==='order.paid'?event.payload?.order?.entity?.id:event.payload?.payment?.entity?.order_id;
+    if(!apiId(orderId,'order'))return error(400,'missing_order_id');
+    const known=await env.DB.prepare('SELECT order_id,revoked_at FROM live_orders WHERE order_id=?').bind(orderId).first();
+    // Razorpay accounts may also have orders created by other products.
+    if(known&&!known.revoked_at&&!await fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId))
+      return error(409,'payment_not_fulfilled');
+  }else{
+    let revoke=true;
+    if(kind!=='payment.dispute.created'){
+      const payment=await razorpay(env,fetcher,'GET','payments/'+encodeURIComponent(paymentId));
+      if(payment.id!==paymentId||!Number.isSafeInteger(payment.amount)||payment.amount<=0||
+         !Number.isSafeInteger(payment.amount_refunded)||payment.amount_refunded<=0)
+        return error(409,'refund_not_confirmed');
+      revoke=payment.amount_refunded>=payment.amount||env.REVOKE_ON_PARTIAL_REFUND==='true';
+    }
+    if(revoke){
+      const reason=kind==='payment.dispute.created'?'dispute':'refund';
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR IGNORE INTO blocked_payments(payment_id,reason,created_at) VALUES(?,?,?)')
+          .bind(paymentId,reason,clock()),
+        env.DB.prepare('UPDATE live_orders SET revoked_at=? WHERE payment_id=? AND revoked_at IS NULL')
+          .bind(clock(),paymentId)
+      ]);
+    }
   }
-  const reason=kind==='payment.dispute.created'?'dispute':'refund';
-  // Save the block even if checkout verification has not yet associated
-  // the payment with an order (race/late callback).
-  await env.DB.prepare(
-    'INSERT OR IGNORE INTO blocked_payments(payment_id,reason,created_at) VALUES(?,?,?)'
-  ).bind(paymentId,reason,clock()).run();
-  await env.DB.prepare(
-    'UPDATE live_orders SET revoked_at=? WHERE payment_id=? AND revoked_at IS NULL'
-  ).bind(clock(),paymentId).run();
   await env.DB.prepare(
     'UPDATE razorpay_webhook_events SET processed_at=? WHERE event_id=? AND processed_at IS NULL'
   ).bind(clock(),eventId).run();
@@ -259,24 +344,38 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
 export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
   build=approvedModel,clock=()=>Date.now()}={}){
   return {async fetch(request,env){
+    env=deploymentEnv(env);
     const url=new URL(request.url);
     // This service must never run in place of the existing public or test Workers.
-    if(url.hostname!==env.EXPECTED_WORKER_HOSTNAME ||
+    if(!deploymentMatches(env)||url.hostname!==env.EXPECTED_WORKER_HOSTNAME ||
       url.protocol!=='https:')return error(503,'wrong_worker_host');
     const path=url.pathname.replace(/\/+$/,'')||'/';
     const allowedOrigin=isHTTPSOrigin(env.PUBLIC_ORIGIN)?env.PUBLIC_ORIGIN:null;
     const incomingOrigin=request.headers.get('origin');
     const sameOrigin=incomingOrigin===allowedOrigin;
     const routeIsWebhook=path==='/api/webhooks/razorpay' && request.method==='POST';
+    if(path==='/api/admin/resend-email' && request.method==='POST'){
+      try{return await adminResend(request,env,fetcher,cryptoAPI,clock);}
+      catch{return error(503,'support_unavailable');}
+    }
     if(routeIsWebhook){
       try{return await webhook(request,env,fetcher,cryptoAPI,clock);}
       catch{return error(503,'webhook_unavailable');}
     }
-    if(path==='/api/status'&&request.method==='GET')
-      return respond({ok:true,checkoutReady:releaseReady(env),
+    if(path==='/api/status'&&request.method==='GET'){
+      const checks=gates(env);
+      try{
+        // Prepare against the real binding, without reading customer rows.
+        await env.DB.prepare('SELECT o.pending_plan_json,o.email_generation,o.payment_checked_at,o.customer_email,'+
+          'p.plan_json,b.payment_id,w.processed_at,c.bucket_key FROM live_orders o,live_plans p,'+
+          'blocked_payments b,razorpay_webhook_events w,checkout_limits c LIMIT 0').all();
+        checks.DB_SCHEMA=true;
+      }catch{checks.DB_SCHEMA=false;}
+      const missingGates=Object.keys(checks).filter(name=>!checks[name]);
+      return respond({ok:true,mode:mode(env),checkoutReady:missingGates.length===0,gates:checks,missingGates,
         activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY,
-        turnstileSiteKey:releaseReady(env)?env.TURNSTILE_SITE_KEY:null},
-        200,sameOrigin?allowedOrigin:null);
+        turnstileSiteKey:missingGates.length===0?env.TURNSTILE_SITE_KEY:null},200,sameOrigin?allowedOrigin:null);
+    }
     if(!path.startsWith('/api/'))
       return env.ASSETS?env.ASSETS.fetch(request):error(404,'not_found');
     if(request.method==='OPTIONS'){
@@ -299,8 +398,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     const isPlanFinalize=path==='/api/plans/finalize' && request.method==='POST';
     const readyForThisRoute=isPlanRead ? Boolean(env.DB) :
       isOrderVerify ? webhookReady(env) :
-      isPlanFinalize ? Boolean(env.DB&&env.FULFILMENT_READY==='true' &&
-        env.CONTENT_REVIEW_APPROVED==='true') :
+      isPlanFinalize ? Boolean(env.DB&&(isTest(env)||(env.FULFILMENT_READY==='true' &&
+        env.CONTENT_REVIEW_APPROVED==='true'))) :
       releaseReady(env);
     if(!readyForThisRoute)return error(503,'checkout_not_enabled',allowedOrigin);
     const ok=(x,status=200)=>respond(x,status,allowedOrigin);
@@ -310,6 +409,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
         const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
+        if(isTest(env)&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'use_configured_test_inbox');
         if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');
@@ -327,8 +427,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           order.currency!==CURRENCY||order.receipt!==receipt)
           throw Error('Bad order from payment provider');
         await env.DB.prepare(
-          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at,customer_email) VALUES(?,?,?,?,?,?,?)'
-        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email).run();
+          'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at,customer_email,pending_plan_json) VALUES(?,?,?,?,?,?,?,?)'
+        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email,JSON.stringify(savedModel(model,env,order.id))).run();
         return ok({ok:true,order_id:order.id,
           amount:AMOUNT_PAISE,currency:CURRENCY,
           razorpay_key_id:env.RAZORPAY_KEY_ID},201);
@@ -347,18 +447,17 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           return no(403,'signature_invalid');
         const payment=await razorpay(env,fetcher,'GET',
           'payments/'+encodeURIComponent(paymentId));
-        if(!capturedPaymentMatches(payment,order.order_id)||
+        if(payment.id!==paymentId||!eligibleCapture(payment,order.order_id,env)||
           order.amount_paise!==AMOUNT_PAISE||order.currency!==CURRENCY)
           return no(409,'payment_not_captured');
         const blocked=await env.DB.prepare(
           'SELECT payment_id FROM blocked_payments WHERE payment_id=? LIMIT 1'
         ).bind(paymentId).first();
         if(blocked)return no(409,'payment_revoked');
-        const token=randomAccessToken(cryptoAPI),tokenHash=await sha256Hex(token,cryptoAPI);
-        const changed=await env.DB.prepare(
-          'UPDATE live_orders SET payment_id=?,paid_at=?,token_hash=? '+
-          'WHERE order_id=? AND revoked_at IS NULL AND (payment_id IS NULL OR payment_id=?)'
-        ).bind(paymentId,clock(),tokenHash,order.order_id,paymentId).run();
+        // Replayed provider callbacks must preserve the buyer's original code.
+        const token=await checkoutSignature('recovery-v1:'+id,paymentId,env.RAZORPAY_KEY_SECRET,cryptoAPI);
+        const tokenHash=await sha256Hex(token,cryptoAPI);
+        const changed=await markPaid(env,id,paymentId,clock(),tokenHash).run();
         if(changed.meta?.changes!==1)return no(409,'payment_conflict');
         return ok({ok:true,access_token:token});
       }
@@ -374,13 +473,13 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         if(!validApprovedModel(model,env))return no(422,'profile_needs_review');
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
         if(digest!==access.order.profile_digest)return no(409,'answers_changed');
-        const plan=savedModel(model,env);
-        await env.DB.prepare(
-          'INSERT INTO live_plans(order_id,plan_json,created_at) SELECT order_id,?,? '+
-          'FROM live_orders WHERE order_id=? AND token_hash=? '+
-          'AND paid_at IS NOT NULL AND revoked_at IS NULL '+
-          'ON CONFLICT(order_id) DO NOTHING'
-        ).bind(JSON.stringify(plan),clock(),access.order.order_id,access.hash).run();
+        // Pre-migration purchases have a digest but no checkout snapshot.
+        if(!access.order.pending_plan_json){
+          await env.DB.prepare('UPDATE live_orders SET pending_plan_json=? WHERE order_id=? '+
+            'AND pending_plan_json IS NULL AND token_hash=? AND revoked_at IS NULL')
+            .bind(JSON.stringify(savedModel(model,env,access.order.order_id)),access.order.order_id,access.hash).run();
+        }
+        await insertPlan(env,access.order.order_id,access.order.payment_id,clock()).run();
         const persisted=await readPlan(env,access.order.order_id);
         return persisted?ok({ok:true,plan:persisted,
           emailDelivery:await emailSavedOrder(env,fetcher,cryptoAPI,clock,access.order.order_id,persisted)
@@ -396,31 +495,37 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }catch{
       return no(503,'temporarily_unavailable');
     }
+  },async scheduled(_controller,env){
+    env=deploymentEnv(env);
+    if(!webhookReady(env))return;
+    const now=clock(),minute=60000;
+    await env.DB.prepare('DELETE FROM checkout_limits WHERE expires_at<?').bind(now).run();
+    await env.DB.prepare('UPDATE live_orders SET pending_plan_json=NULL WHERE paid_at IS NULL AND created_at<=?')
+      .bind(now-7*24*60*minute).run();
+    const due=await env.DB.prepare('SELECT order_id FROM live_orders WHERE paid_at IS NULL AND revoked_at IS NULL '+
+      'AND pending_plan_json IS NOT NULL AND created_at BETWEEN ? AND ? '+
+      'ORDER BY COALESCE(payment_checked_at,0),created_at LIMIT 20').bind(now-48*60*minute,now-10*minute).all();
+    for(const {order_id} of due.results){
+      await env.DB.prepare('UPDATE live_orders SET payment_checked_at=? WHERE order_id=?').bind(now,order_id).run();
+      try{
+        const list=await razorpay(env,fetcher,'GET','orders/'+encodeURIComponent(order_id)+'/payments');
+        const payment=list.items.find(p=>eligibleCapture(p,order_id,env));
+        if(payment)await fulfil(env,fetcher,cryptoAPI,clock,order_id,payment.id);
+      }catch{/* Rotate to the next order; retry within the reconciliation window. */}
+    }
+    // Verify can complete immediately before a tab closes, even if the webhook is lost.
+    const unfinished=await env.DB.prepare('SELECT order_id,payment_id FROM live_orders o WHERE paid_at IS NOT NULL '+
+      'AND revoked_at IS NULL AND pending_plan_json IS NOT NULL AND NOT EXISTS '+
+      '(SELECT 1 FROM live_plans p WHERE p.order_id=o.order_id) LIMIT 20').all();
+    for(const row of unfinished.results)await insertPlan(env,row.order_id,row.payment_id,now).run();
+    if(!mailReady(env))return;
+    const pending=await env.DB.prepare('SELECT o.order_id,p.plan_json FROM live_orders o JOIN live_plans p '+
+      'ON p.order_id=o.order_id WHERE o.revoked_at IS NULL AND o.email_sent_at IS NULL '+
+      'AND (o.email_attempted_at IS NULL OR o.email_attempted_at<?) '+
+      'ORDER BY COALESCE(o.email_attempted_at,0),o.created_at LIMIT 20').bind(now-120000).all();
+    for(const row of pending.results){
+      await emailSavedOrder(env,fetcher,cryptoAPI,clock,row.order_id,JSON.parse(row.plan_json));
+    }
   }};
 }
-const liveApp=createLiveApp();
-export default {
-  fetch(request,env){return liveApp.fetch(request,env);},
-  // Daily maintenance: discard expired one-hour rate-limit counters.
-  async scheduled(_controller,env){
-    if(!env?.DB)return;
-    await env.DB.prepare('DELETE FROM checkout_limits WHERE expires_at<?')
-      .bind(Date.now()).run();
-    // Retry successfully saved-but-not-yet-emailed purchases when provider
-    // quotas, transient errors or lost connections prevented first delivery.
-    if(!mailReady(env))return;
-    const due=await env.DB.prepare(
-      'SELECT o.order_id,p.plan_json FROM live_orders o JOIN live_plans p '+
-      'ON p.order_id=o.order_id WHERE o.paid_at IS NOT NULL '+
-      'AND o.revoked_at IS NULL AND o.email_sent_at IS NULL '+
-      'AND (o.email_attempted_at IS NULL OR o.email_attempted_at<?) '+
-      'ORDER BY o.created_at LIMIT 20'
-    ).bind(Date.now()-120000).all();
-    for(const row of due?.results||[]){
-      try{
-        await emailSavedOrder(env,fetch,globalThis.crypto,()=>Date.now(),
-          row.order_id,JSON.parse(row.plan_json));
-      }catch{/* Next scheduled retry, or customer support. */}
-    }
-  }
-};
+export default createLiveApp();

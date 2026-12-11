@@ -48,7 +48,7 @@
     return out.length?out:[''];
   };
   class Canvas{
-    constructor(approved=false){this.pages=[];this.ops=null;this.y=95;this.approved=approved;}
+    constructor(approved=false,testOrder=null){this.testOrder=testOrder;this.pages=[];this.ops=null;this.y=95;this.approved=approved;}
     box(x,top,width,height,color){
       this.ops.push(rgb(color)+' rg '+[x,H-top-height,width,height].map(n).join(' ')+' re f');
     }
@@ -65,7 +65,11 @@
       this.box(0,0,W,7,red);
       this.text('LL',M,29,17,red,true);
       this.text(this.approved?'LEAN IS LAW / PERSONALISED PLAN':'LEAN IS LAW / PERSONAL PLAN PREVIEW',M+33,35,8.5,black,true);
-      this.rule(64);
+      if(this.testOrder){
+        this.box(M,53,W-M*2,24,red);
+        this.text('TEST - NOT FOR SALE',M+8,58,11,white,true);
+        this.text('Test order '+this.testOrder,M+180,59,9,white);
+      }else this.rule(64);
       this.y=86;
     }
     enough(height=20){
@@ -146,10 +150,10 @@
       p.age>=18&&p.age<65&&p.limitations==='none'&&
       p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&p.equipment!=='other');
   }
-  function exportDocument(model){
+  function exportDocument(model,{testOrder=model.testOrder}={}){
     if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
     const approved=model.details.suitableForSale===true;
-    const w=new Canvas(approved),p=model.profile,guide=model.details;
+    const w=new Canvas(approved,testOrder),p=model.profile,guide=model.details;
     w.page();
     w.box(M,88,W-M*2,197,black);
     w.text('YOUR WEEK.',M+23,115,35,white,true);

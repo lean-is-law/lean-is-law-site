@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head>
+  <script src="/payment-site.js" defer></script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#171113">
@@ -31,43 +32,4 @@ button:disabled{opacity:.5}p{color:#dcccd1}small{color:#bcafb2}#status{border:1p
 <p><small>Treat your recovery code like a password. Anyone who has it can download this plan. Do not share it publicly. If you lost the code, please contact the support method listed on the website; a separate identity-verified recovery process is required.</small></p>
 <p>Need help? Email <a href="mailto:therealaarkay@gmail.com">therealaarkay@gmail.com</a>. Never email recovery codes or card details.</p><p><a href="/">Home</a> · <a href="/privacy.html">Privacy</a> · <a href="/refund-policy.html">Refunds</a></p>
 </main>
-<script>
-(function(){
-'use strict';
-const base='https://leanislaw-payments-live.therealaarkay.workers.dev';
-const $=id=>document.getElementById(id);
-let saved=null,busy=false;
-const say=text=>$('status').textContent=text;
-$('restore').addEventListener('submit',async e=>{
-  e.preventDefault();if(busy)return;
-  const token=$('code').value.trim().toLowerCase();
-  if(!/^[a-f0-9]{64}$/.test(token)){
-    say('Enter the full 64-character code given after your payment.');return;
-  }
-  saved=null;$('result').hidden=true;busy=true;$('lookup').disabled=true;
-  try{
-    const resp=await fetch(base+'/api/plans/me',{mode:'cors',credentials:'omit',
-      headers:{Authorization:'Bearer '+token},cache:'no-store'});
-    const data=await resp.json();
-    if(!resp.ok){
-      say(resp.status===401?'Code not recognized. Verify it was copied correctly.':
-        'Purchase lookup is temporarily unavailable. Please try again.');
-      return;
-    }
-    if(!data.plan?.workout || !data.plan?.food)throw Error('Incomplete result');
-    saved=data.plan;$('code').value='';
-    $('summary').textContent=
-      'This purchase contains '+saved.workout.schedule.length+
-      ' planned activity days. Your PDF is ready to re-download.';
-    $('result').hidden=false;say('Saved plan found. No new payment was charged.');
-  }catch{say('Could not connect to the payment service. Please try again later.');}
-  finally{busy=false;$('lookup').disabled=false;}
-});
-$('download').addEventListener('click',()=>{
-  if(!saved){say('No saved plan retrieved yet.');return;}
-  try{window.LeanPlanPDF.download(saved,'lean-is-law-purchased-plan.pdf');
-    say('The same purchased PDF was downloaded.');}
-  catch{say('PDF generation unavailable. Your plan remains safely saved.');}
-});
-})();
-</script></body></html>
+<script src="/live-recover.js" defer></script></body></html>

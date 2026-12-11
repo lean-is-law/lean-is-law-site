@@ -1,27 +1,8 @@
 name: Production payment code security tests (no real charges)
 on:
+  pull_request:
   push:
-    branches:
-      - production-payment-webhooks-foundation
-      - customer-policy-pages-and-support-contact
-      - no-change-of-mind-digital-product-policy
-      - complete-customer-terms-and-email-checkout
-      - main
-    paths:
-      - "backend/live/**"
-      - "backend/payment-core.mjs"
-      - "dist/app.js"
-      - "dist/plan-pdf.js"
-      - "dist/live-*"
-      - "dist/contact.html"
-      - "dist/pricing.html"
-      - "dist/privacy.html"
-      - "dist/terms.html"
-      - "dist/refund-policy.html"
-      - "dist/index.html"
-      - "dist/start.html"
-      - "dist/site.css"
-      - ".github/workflows/live-checkout-security.yml"
+    branches: [main]
   workflow_dispatch:
 jobs:
   mock-payment-tests:
@@ -35,9 +16,4 @@ jobs:
         with:
           node-version: "22"
       - name: Test with mocked Razorpay, Turnstile and D1
-        run: |
-          node backend/live/tests/live-checkout.test.mjs
-          node backend/live/tests/checkout-client.test.mjs
-          node backend/live/tests/customer-pages.test.mjs
-          node tests/pdf-preview.test.js
-          node backend/tests/payment-staging.test.mjs
+        run: node --test backend/tests/*.test.mjs backend/live/tests/*.test.mjs tests/*.test.js

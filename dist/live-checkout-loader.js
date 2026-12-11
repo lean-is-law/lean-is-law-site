@@ -2,7 +2,9 @@
 /* This loader is the only entry point for the unlaunched REAL checkout page.
    No questionnaire or customer-data scripts load until the API confirms ready. */
 (async function(){
-  const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
+  const site=window.LeanPaymentSite;
+  if(!site)return;
+  const {api,mode}=site;
   const gate=document.getElementById('live-checkout-gate');
   const workspace=document.getElementById('live-checkout-workspace');
   if(!gate||!workspace)return;
@@ -21,7 +23,7 @@
       cache:'no-store',credentials:'omit'});
     if(!response.ok)throw Error('Checkout unavailable');
     const status=await response.json();
-    if(status.checkoutReady!==true||
+    if(status.checkoutReady!==true||status.mode!==mode||
        status.currency!=='INR'||status.amountPaise!==9900||
        typeof status.turnstileSiteKey!=='string'||
        status.turnstileSiteKey.length<8||
@@ -30,7 +32,7 @@
       return;
     }
     window.LEAN_LIVE_CONFIG=Object.freeze({
-      apiBase:api,turnstileSiteKey:status.turnstileSiteKey,
+      apiBase:api,mode,turnstileSiteKey:status.turnstileSiteKey,
       amountPaise:9900,currency:'INR'
     });
     // Do not load unapproved paid-content generation or Razorpay until ready.
@@ -42,6 +44,7 @@
     await load('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
     await load('live-payment-flow.js?v=1');
     window.LEAN_LIVE_CHECKOUT=true;
+    document.getElementById('test-mode-banner').hidden=mode!=='test';
     gate.hidden=true;
     workspace.hidden=false;
     await load('app.js');

@@ -10,7 +10,7 @@ There is no automatic newsletter or marketing subscription.
 a regular Gmail account, currently limited to approximately **100 recipients
 per day** (quota may change). If the quota or provider is unavailable,
 email is marked pending; the PDF remains accessible on the website, and the
-existing daily Worker cron can retry pending delivery later.
+15-minute Worker cron can retry pending delivery later.
 
 Important: Cloudflare Email Service on Workers Free currently cannot send to
 **arbitrary, unverified customer addresses**. Do not use a Cloudflare Email
@@ -19,7 +19,7 @@ Sending Free binding for general customer mail.
 ## What the business owner needs to do
 
 1. Sign into `https://script.google.com/` using the Gmail account
-   `therealaarkay@gmail.com`. Create a **New project**, name it
+   `therealaarkay@gmail.com`. Open your existing project. For first-time setup, create a **New project** named
    `Lean is Law PDF Delivery`.
 2. Delete the starter contents of `Code.gs`, then copy **all** of
    `backend/live/gmail-apps-script.gs` into the editor. Save.
@@ -28,7 +28,7 @@ Sending Free binding for general customer mail.
    - Value: a newly generated, random password of **at least 32 characters**.
    Do NOT reuse Razorpay, Turnstile or rate-limit secrets. Do not paste the
    secret into GitHub or ChatGPT.
-4. Choose **Deploy > New deployment > Type: Web app**.
+4. For an existing web app, choose **Deploy → Manage deployments → select your web app → Edit → Version → New version → Deploy**. This preserves the existing /exec URL. On first setup choose **Deploy → New deployment → Web app**.
    - Execute as: **Me** (the account owner)
    - Who has access: **Anyone** (the URL accepts POST but HMAC validation
      refuses unsigned or tampered orders; customers do not interact directly).
@@ -36,7 +36,7 @@ Sending Free binding for general customer mail.
 5. Copy the deployed Web App URL, which starts with
    `https://script.google.com/macros/s/` and ends with `/exec`.
    **Keep it private**, although the message signature is the main control.
-6. Go to Cloudflare > Workers & Pages > `leanislaw-payments-live` >
+6. In Cloudflare, select `leanislaw-payments-test` for Part A or `leanislaw-payments-live` for the reviewed launch. Go to
    Settings > Variables and Secrets, and add both as **Secret** variables:
    - `EMAIL_WEBAPP_URL` = the Apps Script **/exec** URL
    - `EMAIL_BRIDGE_SECRET` = the **same** new random secret from step 3.
@@ -48,15 +48,12 @@ Sending Free binding for general customer mail.
    The real checkout must stay disabled until the content and delivery
    undergo independent security, legal and suitability review.
 
-## Required separate production database migration
+## Database and inbox test
 
-Cloudflare D1 > **leanislaw-orders-live** > Console.
-Apply only the SQL in `backend/live/schema/0002_customer_email.sql`.
-Verify columns `customer_email`, `email_attempted_at`,
-`email_sent_at` exist in `live_orders`.
-
-**Never** apply production migration to `leanislaw-orders-test`.
-This script changes the schema; it does **not** accept a payment.
+Follow [LAUNCH.md](../../LAUNCH.md) to apply migrations 0001–0003 to the new paytest D1 database.
+Check the live database's migration history separately before applying 0002 and 0003 there.
+The worker signs the mode and delivery generation. Staging mail has a [TEST] subject.
+Earlier signed live messages remain valid. Admin resends deliberately use a new generation after a successful delivery.
 
 ## Safeguards built into code
 

@@ -1,0 +1,29 @@
+{
+  "name": "leanislaw-payments-test",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  "main": "./live-worker.mjs",
+  "d1_databases": [
+    {
+      "binding": "PAYTEST_DB",
+      "database_name": "leanislaw-orders-paytest",
+      "database_id": "REPLACE_WITH_PAYTEST_DATABASE_UUID",
+      "migrations_dir": "schema"
+    }
+  ],
+  "vars": {
+    "PAYMENT_MODE": "test",
+    "TEST_RECIPIENT_EMAIL": "therealaarkay@gmail.com",
+    "REVOKE_ON_PARTIAL_REFUND": "false",
+    "PUBLIC_ORIGIN": "https://leanislaw-staging.therealaarkay.workers.dev",
+    "TURNSTILE_EXPECTED_HOSTNAME": "leanislaw-staging.therealaarkay.workers.dev",
+    "TURNSTILE_EXPECTED_ACTION": "lean_checkout",
+    "EXPECTED_WORKER_HOSTNAME": "leanislaw-payments-test.therealaarkay.workers.dev",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+  },
+  "triggers": {
+    "crons": [
+      "*/15 * * * *"
+    ]
+  }
+}
