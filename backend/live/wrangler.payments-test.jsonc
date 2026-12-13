@@ -7,7 +7,7 @@
     {
       "binding": "PAYTEST_DB",
       "database_name": "leanislaw-orders-paytest",
-      "database_id": "REPLACE_WITH_PAYTEST_DATABASE_UUID",
+      "database_id": "a1a0c509-a301-4168-a23a-2fc2cf59fe5f",
       "migrations_dir": "schema"
     }
   ],

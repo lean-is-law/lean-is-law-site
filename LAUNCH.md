@@ -4,15 +4,15 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
 ## A. Test mode
 
-1. Open PowerShell in the repository folder containing this guide. Use Node 22.13 or newer. Sign in to the Cloudflare account that owns `therealaarkay.workers.dev`. Create the new database once.
+1. Open PowerShell in the repository folder containing this guide. Use Node 22.13 or newer. Sign in to the Cloudflare account that owns `therealaarkay.workers.dev` and check the existing test database.
 
    ```powershell
    npx wrangler login
    npx wrangler whoami
-   npx wrangler d1 create leanislaw-orders-paytest
+   npx wrangler d1 info leanislaw-orders-paytest --config backend/live/wrangler.payments-test.jsonc
    ```
 
-   Open `backend/live/wrangler.payments-test.jsonc`. Replace `REPLACE_WITH_PAYTEST_DATABASE_UUID` with the new database ID. Keep the binding named `PAYTEST_DB`. The older sandbox has a different database, `leanislaw-orders-test`. Set `TEST_RECIPIENT_EMAIL` to an inbox you control. The supplied value is your existing support Gmail. Public test checkout accepts only this address, so it cannot send test PDFs to arbitrary recipients.
+   Confirm the name is `leanislaw-orders-paytest` and the ID matches `database_id` in `backend/live/wrangler.payments-test.jsonc`. This database is already configured as `PAYTEST_DB`. The older sandbox uses `leanislaw-orders-test`. Test checkout sends PDFs only to the support Gmail address configured in `TEST_RECIPIENT_EMAIL`.
 
 2. Apply the three migrations to the **new** database. The names shown should begin with 0001, 0002 and 0003. Use the second deploy command below to publish the updated staging **website** as well. Both workers are needed for this test.
 
