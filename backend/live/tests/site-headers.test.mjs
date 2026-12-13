@@ -3,9 +3,9 @@ import {readFileSync,readdirSync} from 'node:fs';
 
 const dist=new URL('../../../dist/',import.meta.url);
 const rules=readFileSync(new URL('_headers',dist),'utf8').trim().split(/\r?\n\s*\r?\n/);
-function policy(site,path){
+function policy(site,path,blocks=rules){
   let values=[];
-  for(const block of rules){
+  for(const block of blocks){
     const [pattern,...headers]=block.split(/\r?\n/);
     if(!['/*',path,site+path].includes(pattern))continue;
     for(const header of headers.map(h=>h.trim())){
@@ -18,10 +18,15 @@ function policy(site,path){
     const [name,...sources]=d.split(' ');return [name,sources];
   }));
 }
+// The deployed preview applied "/" before "/*", combining two policies.
+// Exercise that ordering as well as the order in the source file.
+const orderedByPath=[...rules].sort();
+assert.deepEqual(policy('https://preview.example','/',orderedByPath)['connect-src'],["'self'"]);
 for(const mode of ['live','test']){
   const domain='.therealaarkay.workers.dev';
   const site='https://leanislaw'+(mode==='test'?'-staging':'')+domain;
   const api='https://leanislaw-payments-'+mode+domain;
+  assert.deepEqual(policy(site,'/',orderedByPath)['connect-src'],["'self'",api]);
   const checkout='https://checkout.razorpay.com',turnstile='https://challenges.cloudflare.com';
   for(const file of readdirSync(dist).filter(p=>p.endsWith('.html'))){
     for(const path of ['/'+file,'/'+file.slice(0,-5),...(file==='index.html'?['/']:[])]){

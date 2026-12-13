@@ -2,7 +2,7 @@ import {pathToFileURL} from 'node:url';
 
 const domain='.therealaarkay.workers.dev';
 const publicSite='https://leanislaw'+domain,staging='https://leanislaw-staging'+domain;
-function checkoutPolicy(header,api){
+function sitePolicy(header,api,checkoutPage){
   if(!header||header.includes(','))return false;
   const directives=new Map();
   for(const part of header.split(';').map(v=>v.trim()).filter(Boolean)){
@@ -11,6 +11,10 @@ function checkoutPolicy(header,api){
     directives.set(name,values.sort().join(' '));
   }
   const checkout='https://checkout.razorpay.com',turnstile='https://challenges.cloudflare.com';
+  if(!checkoutPage){
+    return directives.get('connect-src')===["'self'",api].sort().join(' ')&&
+      directives.get('script-src')==="'self'";
+  }
   const required={'default-src':["'self'"],'script-src':["'self'",checkout,turnstile],
     'connect-src':["'self'",api,'https://api.razorpay.com','https://lumberjack.razorpay.com'],
     'frame-src':['https://api.razorpay.com',checkout,turnstile],'img-src':["'self'",'data:','https://*.razorpay.com'],
@@ -27,9 +31,6 @@ export async function launchCheck({fetcher=fetch,print=console.log,expectLive=fa
     if(response.url&&new URL(response.url).origin!==new URL(url).origin)throw Error('unexpected redirect');
     return response;
   }
-  try{
-    await read(publicSite+'/');check(true,'Public site responds');
-  }catch(e){check(false,'Public site — '+e.message);}
   for(const [mode,site] of [['test',staging],['live',publicSite]]){
     const api='https://leanislaw-payments-'+mode+domain;
     try{
@@ -53,10 +54,10 @@ export async function launchCheck({fetcher=fetch,print=console.log,expectLive=fa
         check(base.every(k=>gates[k]),'Live infrastructure configured while sales are paused');
       }else check(s.checkoutReady===true,mode+' checkout ready');
     }catch(e){check(false,mode+' status — '+e.message);}
-    for(const path of ['/live-checkout','/live-checkout.html','/live-recover','/live-recover.html']){
+    for(const path of ['/','/start','/pricing','/live-checkout','/live-checkout.html','/live-recover','/live-recover.html']){
       try{
-        const r=await read(site+path,{method:'HEAD'});
-        check(checkoutPolicy(r.headers.get('content-security-policy'),api),mode+' CSP '+path);
+        const r=await read(site+path,{method:path==='/'?'GET':'HEAD'});
+        check(sitePolicy(r.headers.get('content-security-policy'),api,path.startsWith('/live-')),mode+' CSP '+path);
       }catch(e){check(false,mode+' '+path+' — '+e.message);}
     }
   }

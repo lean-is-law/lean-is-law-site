@@ -28,7 +28,7 @@
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev; form-action 'self'; object-src 'none'; base-uri 'self'
 
-/
+https://leanislaw.therealaarkay.workers.dev/
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev; form-action 'self'; object-src 'none'; base-uri 'self'
 

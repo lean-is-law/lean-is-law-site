@@ -22,20 +22,19 @@ function fixture(fault){
       if(fault==='config'&&mode==='live')env.RAZORPAY_KEY_ID='rzp_test_mock';
       return app.fetch(new Request(url,{headers:options.headers}),env);
     }
-    if(u.pathname==='/')return new Response('Site');
-    const path=u.hostname.includes('-staging')?url:u.pathname;
+    const path=u.hostname.includes('-staging')||u.pathname==='/'?url:u.pathname;
     const block=headers.split(/\r?\n\s*\r?\n/).find(b=>b.split(/\r?\n/)[0]===path);
     let csp=block?.match(/Content-Security-Policy: (.+)/)?.[1];
-    if(fault==='csp')csp+=", default-src 'self'";
+    if(fault==='csp'||(fault==='homepage'&&u.pathname==='/'))csp+=", default-src 'self'";
     return new Response(null,{headers:{'Content-Security-Policy':csp}});
   };
   return {options:{fetcher,print:l=>logs.push(l)},seen,logs};
 }
 test('launch checker is read-only, accepts a deliberate pause, detects bad configuration and combined CSP',async()=>{
-  for(const fault of [null,'config','csp']){
+  for(const fault of [null,'config','csp','homepage']){
     const f=fixture(fault);
     assert.equal(await launchCheck(f.options),fault?1:0);
-    assert.equal(f.seen.length,12);
+    assert.equal(f.seen.length,17);
     assert(f.logs.some(l=>l.includes('LIVE_PAYMENTS_ENABLED')));
     assert.equal(await launchCheck({...f.options,expectLive:true}),1);
   }
