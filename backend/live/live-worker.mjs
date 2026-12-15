@@ -65,6 +65,18 @@ function gates(e){
   return result;
 }
 function releaseReady(e){return Object.values(gates(e)).every(Boolean);}
+async function orderStorageReady(db){
+  try{
+    // Check the columns used by checkout and delivery without reading any buyer data.
+    await db.prepare('SELECT o.order_id,o.receipt,o.amount_paise,o.currency,o.profile_digest,o.created_at,'+
+      'o.payment_id,o.paid_at,o.token_hash,o.revoked_at,o.pending_plan_json,o.email_generation,'+
+      'o.payment_checked_at,o.customer_email,o.email_attempted_at,o.email_sent_at,'+
+      'p.order_id,p.plan_json,p.created_at,b.payment_id,b.reason,b.created_at,'+
+      'w.event_id,w.event_kind,w.received_at,w.processed_at,c.bucket_key,c.attempts,c.expires_at '+
+      'FROM live_orders o,live_plans p,blocked_payments b,razorpay_webhook_events w,checkout_limits c LIMIT 0').all();
+    return true;
+  }catch{return false;}
+}
 function webhookReady(e){
   return deploymentMatches(e)&&e.DB&&keyMatches(e)&&e.RAZORPAY_KEY_SECRET&&e.RAZORPAY_WEBHOOK_SECRET;
 }
@@ -381,13 +393,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
     if(path==='/api/status'&&request.method==='GET'){
       const checks=gates(env);
-      try{
-        // Prepare against the real binding, without reading customer rows.
-        await env.DB.prepare('SELECT o.pending_plan_json,o.email_generation,o.payment_checked_at,o.customer_email,'+
-          'p.plan_json,b.payment_id,w.processed_at,c.bucket_key FROM live_orders o,live_plans p,'+
-          'blocked_payments b,razorpay_webhook_events w,checkout_limits c LIMIT 0').all();
-        checks.DB_SCHEMA=true;
-      }catch{checks.DB_SCHEMA=false;}
+      checks.DB_SCHEMA=await orderStorageReady(env.DB);
       const missingGates=Object.keys(checks).filter(name=>!checks[name]);
       return respond({ok:true,mode:mode(env),checkoutReady:missingGates.length===0,gates:checks,missingGates,
         activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY,
@@ -424,6 +430,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     let orderStage;
     try{
       if(path==='/api/orders'&&request.method==='POST'){
+        if(!await orderStorageReady(env.DB))return no(503,'checkout_not_enabled');
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
         const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
@@ -525,11 +532,14 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
   },async scheduled(_controller,env){
     env=deploymentEnv(env);
-    if(!webhookReady(env))return;
+    if(!deploymentMatches(env)||!env.DB)return;
     const now=clock(),minute=60000;
     await env.DB.prepare('DELETE FROM checkout_limits WHERE expires_at<?').bind(now).run();
-    await env.DB.prepare('UPDATE live_orders SET pending_plan_json=NULL WHERE paid_at IS NULL AND created_at<=?')
+    // Keep the privacy cleanup independent of payment credentials and sales settings.
+    await env.DB.prepare('UPDATE live_orders SET pending_plan_json=NULL WHERE paid_at IS NULL '+
+      'AND pending_plan_json IS NOT NULL AND created_at<=?')
       .bind(now-7*24*60*minute).run();
+    if(!webhookReady(env))return;
     const due=await env.DB.prepare('SELECT order_id FROM live_orders WHERE paid_at IS NULL AND revoked_at IS NULL '+
       'AND pending_plan_json IS NOT NULL AND created_at BETWEEN ? AND ? '+
       'ORDER BY COALESCE(payment_checked_at,0),created_at LIMIT 20').bind(now-48*60*minute,now-10*minute).all();

@@ -83,6 +83,13 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
   const broken=setup();
   broken.db.db.exec('ALTER TABLE live_orders DROP COLUMN email_generation');
   assert((await (await broken.request('/api/status')).json()).missingGates.includes('DB_SCHEMA'));
+  assert.equal((await broken.start()).status,503);
+  assert.equal(broken.state.providerCalls.length,0);
+  const email=setup();
+  email.db.db.exec('DROP INDEX idx_live_orders_email_pending; ALTER TABLE live_orders DROP COLUMN email_sent_at');
+  assert((await (await email.request('/api/status')).json()).missingGates.includes('DB_SCHEMA'));
+  assert.equal((await email.start()).status,503);
+  assert.equal(email.state.providerCalls.length,0);
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
   assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
 });
@@ -102,9 +109,9 @@ test('order failures in test mode identify the failed step without revealing pro
   offline.state.orderResponse=()=>{throw Error('private network error');};
   assert.deepEqual(await (await offline.start()).json(),{ok:false,error:'razorpay_unavailable'});
   const t=setup();
-  t.db.db.exec('DROP TABLE live_orders');
+  t.db.db.exec("CREATE TRIGGER fail_order BEFORE INSERT ON live_orders BEGIN SELECT RAISE(ABORT,'write failed'); END");
   assert.deepEqual(await (await t.start()).json(),{ok:false,error:'order_save_failed'});
-  t.db.db.exec('DROP TABLE checkout_limits');
+  t.db.db.exec("CREATE TRIGGER fail_limit BEFORE INSERT ON checkout_limits BEGIN SELECT RAISE(ABORT,'write failed'); END");
   assert.deepEqual(await (await t.start()).json(),{ok:false,error:'order_limit_unavailable'});
 });
 test('tab closed: signed webhook alone saves one checkout snapshot and mails identical watermarked bytes',async()=>{
@@ -163,6 +170,22 @@ test('cron reconciles missing webhook, finishes interrupted verify and purges ex
   const old=setup();await old.start();old.state.now+=8*86400000;await old.tick();
   assert.equal(old.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
   assert(!old.plan());assert(!old.state.providerCalls.some(u=>u.endsWith('/payments')));
+});
+test('seven-day cleanup runs during credential outages and preserves purchased plans',async()=>{
+  const unpaid=setup(),paid=setup();
+  await unpaid.start();await paid.start();await paid.webhook();
+  const original=paid.plan();
+  assert(original);
+  for(const t of [unpaid,paid]){
+    const snapshot=()=>t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json;
+    const calls=t.state.providerCalls.length;
+    delete t.env.RAZORPAY_WEBHOOK_SECRET;
+    t.state.now+=7*86400000-1;await t.tick();assert(snapshot());
+    t.state.now++;await t.tick();await t.tick();
+    assert.equal(t.state.providerCalls.length,calls);
+    if(t===unpaid)assert.equal(snapshot(),null);
+    else assert.equal(t.plan(),original);
+  }
 });
 test('support resend requires bearer, is throttled, refuses revoked orders and uses a new signed delivery generation',async()=>{
   const t=setup();await t.start();await t.webhook();
