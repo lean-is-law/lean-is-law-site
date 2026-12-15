@@ -161,6 +161,36 @@ test('refund policy and a pre-capture dispute govern access',async()=>{
     assert.equal(capture.status,blocked?409:200);assert.equal(Boolean(t.plan()),!blocked);
   }
 });
+test('an existing code survives a partial refund, then stops on a full refund without sending more mail',async()=>{
+  const t=setup();await t.start();
+  const {access_token}=await (await t.verify()).json();
+  await t.finalize(access_token);
+  const read=()=>t.request('/api/plans/me',{headers:{Authorization:'Bearer '+access_token}});
+  assert.equal((await read()).status,200);
+  const original=t.plan();
+  t.state.payment.amount_refunded=2500;
+  t.state.payment.refund_status='partial';
+  assert.equal((await t.webhook('refund.processed','evt_partial_refund')).status,200);
+  assert.equal(JSON.stringify((await (await read()).json()).plan),original);
+  t.state.payment.amount_refunded=9900;
+  t.state.payment.status='refunded';t.state.payment.refund_status='full';
+  assert.equal((await t.webhook('refund.processed','evt_final_refund')).status,200);
+  assert.equal((await t.webhook('payment.refunded','evt_payment_refund')).status,200);
+  assert.equal((await read()).status,401);
+  assert.equal((await t.post('/api/admin/resend-email',{order_id:order},t.env.ADMIN_TOKEN)).status,409);
+  await t.webhook('order.paid','evt_late_confirmation');
+  t.state.now+=15*60000;await t.tick();
+  assert.equal((await read()).status,401);assert.equal(t.state.mail.length,1);
+});
+test('a full refund cancels queued email after closing the checkout tab',async()=>{
+  const t=setup();await t.start();t.state.quota=0;
+  assert.equal((await t.webhook()).status,200);
+  assert(t.plan());assert.equal(t.state.mail.length,0);
+  t.state.payment.amount_refunded=9900;
+  assert.equal((await t.webhook('payment.refunded','evt_refunded_in_queue')).status,200);
+  t.state.quota=10;t.state.now+=15*60000;await t.tick();
+  assert.equal(t.state.mail.length,0);
+});
 test('cron reconciles missing webhook, finishes interrupted verify and purges expired unpaid data',async()=>{
   const t=setup();await t.start();await t.tick();assert(!t.plan());
   t.state.now+=11*60000;t.state.quota=0;await t.tick();assert(t.plan());assert.equal(t.state.mail.length,0);
