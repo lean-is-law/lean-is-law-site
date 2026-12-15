@@ -41,6 +41,8 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
    npx wrangler secret put ADMIN_TOKEN --config $testConfig
    ```
 
+   **If Razorpay rejects the test login**, run `& '..\Tools\node.exe' '.\scripts\check-test-keys.mjs'` in PowerShell from the checkout folder on the Windows machine with the project tools. Paste the test ID and matching secret at the two hidden prompts. A read-only request checks the pair with Razorpay. Only a successful check updates both Cloudflare test keys together. The tool never creates an order. Keep the secret out of screenshots and chat.
+
 5. In Razorpay **Test Mode → Account & Settings → Webhooks**, add this URL with the same **test webhook secret**. Enable `payment.captured`, `order.paid`, `refund.processed`, `payment.refunded` and `payment.dispute.created`. Confirm the webhook is enabled and payments are set to capture. The URL is `https://leanislaw-payments-test.therealaarkay.workers.dev/api/webhooks/razorpay`.
 
 6. Open [test status](https://leanislaw-payments-test.therealaarkay.workers.dev/api/status). Look for `"mode":"test"`, `"checkoutReady":true` and an empty `missingGates` list. A missing `DB_SCHEMA` means the binding or migrations need checking. Open [staging checkout](https://leanislaw-staging.therealaarkay.workers.dev/live-checkout.html) and look for **TEST MODE: no real money**. Check the final response header with the following command. In your browser, press F12 and check **Console** for CSP errors when the challenge, checkout window and recovery page open.
