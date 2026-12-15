@@ -18,7 +18,7 @@ function sitePolicy(header,api,checkoutPage){
   const required={'default-src':["'self'"],'script-src':["'self'",checkout,turnstile],
     'connect-src':["'self'",api,'https://api.razorpay.com','https://lumberjack.razorpay.com'],
     'frame-src':['https://api.razorpay.com',checkout,turnstile],'img-src':["'self'",'data:','https://*.razorpay.com'],
-    'object-src':["'none'"],'base-uri':["'self'"],'form-action':["'self'"]};
+    'frame-ancestors':["'none'"],'object-src':["'none'"],'base-uri':["'self'"],'form-action':["'self'"]};
   return Object.entries(required).every(([name,values])=>directives.get(name)===values.sort().join(' '));
 }
 

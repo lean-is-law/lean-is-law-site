@@ -20,7 +20,8 @@ button:disabled{opacity:.5}p{color:#dcccd1}small{color:#bcafb2}#status{border:1p
 <div class="card">
 <form id="restore" autocomplete="off">
 <label for="code">Private 64-character recovery code</label>
-<input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="64" required>
+<input id="code" type="password" autocomplete="off" spellcheck="false" maxlength="64" required>
+<label><input id="show-code" type="checkbox" style="width:auto"> Show code</label>
 <button id="lookup" type="submit">Find my saved plan</button>
 </form>
 <p id="status" role="status" aria-live="polite">Your code remains private to this request; it is not saved in browser storage.</p>
@@ -28,6 +29,7 @@ button:disabled{opacity:.5}p{color:#dcccd1}small{color:#bcafb2}#status{border:1p
 <div class="card" id="result" hidden>
 <h2>Saved purchase found</h2><p id="summary"></p>
 <button id="download" type="button">Download the same PDF</button>
+<button id="clear" type="button">Clear this plan from the screen</button>
 </div>
 <p><small>Treat your recovery code like a password. Anyone who has it can download this plan. Do not share it publicly. If you lost the code, please contact the support method listed on the website; a separate identity-verified recovery process is required.</small></p>
 <p>Need help? Email <a href="mailto:therealaarkay@gmail.com">therealaarkay@gmail.com</a>. Never email recovery codes or card details.</p><p><a href="/">Home</a> · <a href="/privacy.html">Privacy</a> · <a href="/refund-policy.html">Refunds</a></p>

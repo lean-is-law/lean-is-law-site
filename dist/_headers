@@ -6,19 +6,19 @@
 
 /live-checkout
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /live-checkout.html
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /live-recover
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /live-recover.html
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-live.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 /index
   ! Content-Security-Policy
@@ -50,19 +50,19 @@ https://leanislaw.therealaarkay.workers.dev/
 
 https://leanislaw-staging.therealaarkay.workers.dev/live-checkout
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 https://leanislaw-staging.therealaarkay.workers.dev/live-checkout.html
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 https://leanislaw-staging.therealaarkay.workers.dev/live-recover
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 https://leanislaw-staging.therealaarkay.workers.dev/live-recover.html
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'
+  Content-Security-Policy: default-src 'self'; img-src 'self' data: https://*.razorpay.com; script-src 'self' https://checkout.razorpay.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self' https://leanislaw-payments-test.therealaarkay.workers.dev https://api.razorpay.com https://lumberjack.razorpay.com; frame-src https://api.razorpay.com https://checkout.razorpay.com https://challenges.cloudflare.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
 https://leanislaw-staging.therealaarkay.workers.dev/index
   ! Content-Security-Policy

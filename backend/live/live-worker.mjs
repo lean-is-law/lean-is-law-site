@@ -135,7 +135,7 @@ async function turnstileValid(request,env,fetcher,token){
   const ip=request.headers.get('cf-connecting-ip');
   if(ip)form.set('remoteip',ip);
   const response=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-    method:'POST',body:form
+    method:'POST',body:form,redirect:'error'
   });
   if(!response.ok)return false;
   const result=await response.json();
@@ -178,7 +178,7 @@ function orderFailure(stage,err){
 }
 async function razorpay(env,fetcher,method,resource,payload){
   const response=await fetcher('https://api.razorpay.com/v1/'+resource,{
-    method,
+    method,redirect:'error',
     headers:{
       Authorization:'Basic '+btoa(env.RAZORPAY_KEY_ID+':'+env.RAZORPAY_KEY_SECRET),
       'Content-Type':'application/json',

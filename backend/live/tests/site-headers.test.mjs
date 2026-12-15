@@ -39,6 +39,7 @@ for(const mode of ['live','test']){
       assert.deepEqual(p['frame-src'],paid?['https://api.razorpay.com',checkout,turnstile]:undefined);
       assert.deepEqual(p['img-src'],paid?["'self'",'data:','https://*.razorpay.com']:["'self'",'data:']);
       assert.deepEqual(p['object-src'],["'none'"]);
+      if(paid)assert.deepEqual(p['frame-ancestors'],["'none'"],path);
       for(const key of ['form-action','base-uri'])assert.deepEqual(p[key],["'self'"]);
     }
   }

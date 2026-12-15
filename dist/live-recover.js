@@ -2,33 +2,53 @@
 'use strict';
 const base=window.LeanPaymentSite?.api;
 const $=id=>document.getElementById(id);
-let saved=null,busy=false;
+let saved=null,busy=false,version=0;
 const say=text=>$('status').textContent=text;
+function clearResult(){
+  version++;
+  saved=null;busy=false;$('lookup').disabled=false;
+  $('result').hidden=true;$('summary').textContent='';
+  $('show-code').checked=false;$('code').type='password';
+  say('Enter your private recovery code to find your plan.');
+}
+function clearPage(){
+  $('code').value='';clearResult();
+}
+$('clear').addEventListener('click',clearPage);
+$('show-code').addEventListener('change',()=>{
+  $('code').type=$('show-code').checked?'text':'password';
+});
+$('code').addEventListener('input',()=>{if(saved||busy)clearResult();});
+window.addEventListener('pagehide',clearPage);
+window.addEventListener('pageshow',e=>{if(e.persisted)clearPage();});
 $('restore').addEventListener('submit',async e=>{
   e.preventDefault();if(busy)return;
+  clearResult();
+  const lookupVersion=version;
   if(!base){say('Recovery is unavailable on this website.');return;}
   const token=$('code').value.trim().toLowerCase();
   if(!/^[a-f0-9]{64}$/.test(token)){
     say('Enter the full 64-character code given after your payment.');return;
   }
-  saved=null;$('result').hidden=true;busy=true;$('lookup').disabled=true;
+  busy=true;$('lookup').disabled=true;say('Looking up your saved plan…');
   try{
-    const resp=await fetch(base+'/api/plans/me',{mode:'cors',credentials:'omit',
+    const resp=await fetch(base+'/api/plans/me',{mode:'cors',credentials:'omit',redirect:'error',
       headers:{Authorization:'Bearer '+token},cache:'no-store'});
     const data=await resp.json();
+    if(lookupVersion!==version)return;
     if(!resp.ok){
       say(resp.status===401?'Code not recognized. Verify it was copied correctly.':
         'Purchase lookup is temporarily unavailable. Please try again.');
       return;
     }
-    if(!data.plan?.workout || !data.plan?.food)throw Error('Incomplete result');
+    if(!Array.isArray(data.plan?.workout?.schedule)||!data.plan?.food)throw Error('Incomplete result');
     saved=data.plan;$('code').value='';
     $('summary').textContent=
       'This purchase contains '+saved.workout.schedule.length+
       ' planned activity days. Your PDF is ready to re-download.';
     $('result').hidden=false;say('Saved plan found. No new payment was charged.');
-  }catch{say('Could not connect to the payment service. Please try again later.');}
-  finally{busy=false;$('lookup').disabled=false;}
+  }catch{if(lookupVersion===version)say('Could not connect to the payment service. Please try again later.');}
+  finally{if(lookupVersion===version){busy=false;$('lookup').disabled=false;}}
 });
 $('download').addEventListener('click',()=>{
   if(!saved){say('No saved plan retrieved yet.');return;}

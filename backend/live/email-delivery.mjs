@@ -51,6 +51,9 @@ export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThi
   if(!validCustomerEmail(email))
     throw Error('Invalid recipient');
   const test=env.PAYMENT_MODE==='test';
+  // Recheck the current test inbox for queued mail and support resends too.
+  if(test&&email.toLowerCase()!==env.TEST_RECIPIENT_EMAIL?.trim().toLowerCase())
+    throw Error('Test delivery paused');
   if(test?plan?.testOrder!==orderId:(plan?.details?.suitableForSale!==true||plan.testOrder))
     throw Error('Cannot email unapproved content');
   if(!PdfWriter||typeof PdfWriter.exportDocument!=='function')

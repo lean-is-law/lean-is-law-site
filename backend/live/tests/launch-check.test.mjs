@@ -25,13 +25,14 @@ function fixture(fault){
     const path=u.hostname.includes('-staging')||u.pathname==='/'?url:u.pathname;
     const block=headers.split(/\r?\n\s*\r?\n/).find(b=>b.split(/\r?\n/)[0]===path);
     let csp=block?.match(/Content-Security-Policy: (.+)/)?.[1];
+    if(fault==='framing'&&u.pathname==='/live-recover')csp=csp.replace("; frame-ancestors 'none'",'');
     if(fault==='csp'||(fault==='homepage'&&u.pathname==='/'))csp+=", default-src 'self'";
     return new Response(null,{headers:{'Content-Security-Policy':csp}});
   };
   return {options:{fetcher,print:l=>logs.push(l)},seen,logs};
 }
 test('launch checker is read-only, accepts a deliberate pause, detects bad configuration and combined CSP',async()=>{
-  for(const fault of [null,'config','csp','homepage']){
+  for(const fault of [null,'config','csp','homepage','framing']){
     const f=fixture(fault);
     assert.equal(await launchCheck(f.options),fault?1:0);
     assert.equal(f.seen.length,17);

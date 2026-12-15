@@ -34,7 +34,7 @@
   async function api(path,body,token){
     if(!cfg||!/^https:\/\//.test(cfg.apiBase))throw Error('Checkout not configured');
     const response=await fetch(cfg.apiBase+path,{
-      mode:'cors',credentials:'omit',cache:'no-store',
+      mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',
       method:body?'POST':'GET',
       headers:{...(body?{'Content-Type':'application/json'}:{}),
         ...(token?{'Authorization':'Bearer '+token}:{})},

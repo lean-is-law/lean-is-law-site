@@ -42,6 +42,7 @@ function setup(){
       state.lastMessage=options.body;
       return Response.json(script.doPost({postData:{contents:options.body}}));
     }
+    assert.equal(options.redirect,'error');
     if(url.endsWith('/siteverify'))return Response.json({success:true,hostname:'example.com'});
     if(url.endsWith('/v1/orders'))return state.orderResponse?.()??Response.json({id:order,...JSON.parse(options.body)});
     if(url.endsWith('/orders/'+order+'/payments'))return Response.json({items:[state.payment]});
@@ -201,6 +202,19 @@ test('cron reconciles missing webhook, finishes interrupted verify and purges ex
   assert.equal(old.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
   assert(!old.plan());assert(!old.state.providerCalls.some(u=>u.endsWith('/payments')));
 });
+test('queued test deliveries respect a change of test inbox',async()=>{
+  const t=setup();await t.start();t.state.quota=0;await t.webhook();
+  assert.equal(t.state.mail.length,0);
+  const original=t.env.TEST_RECIPIENT_EMAIL;
+  t.env.TEST_RECIPIENT_EMAIL='new@example.com';t.state.quota=5;
+  const calls=t.state.providerCalls.length;
+  t.state.now+=15*60000;await t.tick();
+  assert.equal(t.state.mail.length,0);
+  assert.equal(t.state.providerCalls.length,calls);
+  t.env.TEST_RECIPIENT_EMAIL=original;t.state.now+=15*60000;await t.tick();
+  assert.equal(t.state.mail.length,1);
+  assert.equal(t.state.mail[0].to,original);
+});
 test('seven-day cleanup runs during credential outages and preserves purchased plans',async()=>{
   const unpaid=setup(),paid=setup();
   await unpaid.start();await paid.start();await paid.webhook();
@@ -251,6 +265,7 @@ test('browser recovers the same PDF and code with one charge and email, lost res
     LeanPlanPDF:{download:plan=>{download=Buffer.from(Pdf.exportDocument(plan));}}};
   const flow=readFileSync(new URL('../../../dist/live-payment-flow.js',import.meta.url),'utf8');
   vm.runInNewContext(flow,{window,fetch:async(url,options)=>{
+    assert.equal(options.redirect,'error');
     const path=new URL(url).pathname;calls.push(path);
     const result=await t.request(path,options);
     if(path===drop&&!dropped){dropped=true;throw Error('lost response');}
