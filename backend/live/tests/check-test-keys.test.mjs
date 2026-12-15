@@ -1,8 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkPair} from '../../../scripts/check-test-keys.mjs';
+import {spawnSync} from 'node:child_process';
+import {checkPair,windowsInput} from '../../../scripts/check-test-keys.mjs';
 
 const id='rzp_test_fixture',key='mock-only-secret';
+test('the Windows dialog returns only a confirmed pair and handles cancellation',()=>{
+  const pair=windowsInput((exe,args,options)=>{
+    assert.match(exe,/powershell\.exe$/i);
+    assert.deepEqual(options.stdio,['ignore','pipe','pipe']);
+    assert.doesNotMatch(args.join(' '),/mock-only-secret|rzp_test_fixture/);
+    return {status:0,stdout:JSON.stringify([id,key])};
+  });
+  assert.deepEqual(pair,[id,key]);
+  assert.equal(windowsInput(()=>({status:0,stdout:''})),null);
+  assert.throws(()=>windowsInput(()=>({status:1,stdout:''})),/Could not open/);
+});
+test('Windows fields mask both entries and accept a pasted test pair without opening a window',
+  {skip:process.platform!=='win32'},()=>{
+    const pair=windowsInput((exe,args,options)=>{
+      const script=args.pop();
+      const offline=script.replace('$form.ShowDialog()', `$form.DialogResult`).replace('try {',`
+        if (!$idBox.UseSystemPasswordChar -or !$secretBox.UseSystemPasswordChar -or $save.Enabled) {throw 'unsafe fields'}
+        $idBox.Text = 'rzp_live_wrong'
+        $secretBox.Text = 'mock-only-secret'
+        if ($save.Enabled) {throw 'live id accepted'}
+        $idBox.Text = 'rzp_test_fixture'
+        if (!$save.Enabled) {throw 'test id rejected'}
+        $form.DialogResult = 'OK'
+        try {`);
+      assert(!offline.includes('ShowDialog('));
+      const result=spawnSync(exe,[...args,offline],{...options,timeout:15000});
+      assert.equal(result.status,0,result.stderr);
+      return result;
+    });
+    assert.deepEqual(pair,[id,key]);
+  });
 function mock(status,exit=0){
   const reads=[],writes=[];
   return {reads,writes,fetcher:async(url,options)=>{
