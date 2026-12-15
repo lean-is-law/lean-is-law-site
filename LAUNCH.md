@@ -67,16 +67,27 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
    ```powershell
    $liveConfig = 'backend/live/wrangler.production.jsonc'
-   npx wrangler d1 migrations list leanislaw-orders-live --remote --config $liveConfig
+   $backup = Join-Path $env:TEMP ("lean-orders-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".local-backup.sql")
+   npx wrangler d1 export leanislaw-orders-live --remote --config $liveConfig --output $backup
+   if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $backup)) { throw "Backup failed. Stop here." }
    npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA table_info(live_orders)"
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA index_list(live_orders)"
    ```
 
-   If Wrangler manages its migrations, use `npx wrangler d1 migrations apply leanislaw-orders-live --remote --config $liveConfig`. If the database was set up **manually**, apply each missing file once, in order. Use the following two commands **only for files whose changes are absent**. Migration 0002 adds the customer email and both email timestamps. Migration 0003 adds the checkout snapshot, last payment check and email generation. If only some columns of a migration exist, stop and reconcile that migration with the backup before adding it.
+   Keep the backup private and outside the repository. The **15 December 2026** snapshot was a manual installation. It already had `customer_email`, `email_attempted_at` and `email_sent_at`. The two email indexes were missing. All three new columns (`pending_plan_json`, `payment_checked_at`, `email_generation`) were absent.
+
+   **Only if the manual database still matches those columns**, use the following two steps. The first adds any missing email indexes. The second installs the new order storage once. Repeating the full 0002 file would try to add existing columns again.
 
    ```powershell
-   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --file backend/live/schema/0002_customer_email.sql
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --file backend/live/manual/email-indexes.sql
+   if ($LASTEXITCODE -ne 0) { throw "Email indexes failed. Stop here." }
    npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --file backend/live/schema/0003_server_fulfilment.sql
+   if ($LASTEXITCODE -ne 0) { throw "Check the current columns before retrying." }
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA table_info(live_orders)"
+   npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA index_list(live_orders)"
    ```
+
+   Check for the three new columns and `idx_live_orders_email_pending`, `idx_live_orders_customer_email` and `idx_live_orders_reconcile`. If already present, skip these updates. For a different starting state, reconcile with the backup first. A database managed entirely by Wrangler should use its migration history and `npx wrangler d1 migrations apply leanislaw-orders-live --remote --config $liveConfig` instead. Never mix the two procedures.
 
 3. In Razorpay **Live Mode**, check merchant identity, capture settings and the ₹99 final price. Configure the five events from A5 at `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`. Use a distinct live webhook secret. In Cloudflare Turnstile, configure the real public site hostname and use the real site key in the live config. Set the eight Worker secrets listed in A4 using `--config $liveConfig` on each command. Use the live payment credentials, real Turnstile secret and independent live rate-limit salt and admin token. The Gmail bridge URL and signing secret must match the Apps Script deployment.
 4. Deploy the reviewed API with sales paused and publish the matching site assets. If GitHub already publishes the root Worker, verify which commit it deployed. Check the production headers and refresh the checkout and recovery pages with the Console open.
