@@ -72,10 +72,9 @@ with an effective date rather than unfinished placeholders:
 - `/refund-policy.html`: no voluntary change-of-mind refunds after
   delivery; legally required exceptions, handling targets and disputes.
 
-**Important:** Complete text is not the same as legal/compliance approval.
-A full, publishable business correspondence address (including any postal
-PIN required) has not been provided; the owner's description supplies
-only Sukapur, New Panvel. The merchant and qualified reviewer must
+**Review pending.** The site lists the business locality of Sukapur, New Panvel.
+Confirm the principal business location disclosure before publication.
+See the [review notes](../../LAUNCH-REVIEW.md). The merchant and qualified reviewer must
 confirm policy accuracy, provider-specific timelines and the product's
 fitness/nutrition risk disclosures. Keep `POLICY_PAGES_PUBLISHED=false`
 until this review and technical email testing are complete.

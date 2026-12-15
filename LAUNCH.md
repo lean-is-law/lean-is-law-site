@@ -62,7 +62,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
 ## B. Before real money — owner only
 
-1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Obtain a security review, legal review of all policies and approval of the seven-day retention wording. Add the full publishable correspondence address and PIN to `dist/contact.html`.
+1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Obtain a security review, legal review of all policies and approval of the seven-day retention wording. Confirm the public business location with your adviser and Razorpay before changing the contact page. See the [review notes and complaint procedure](LAUNCH-REVIEW.md).
 2. Back up the live database. Check its current columns and migration history before applying changes. Earlier releases supported manual SQL setup.
 
    ```powershell
