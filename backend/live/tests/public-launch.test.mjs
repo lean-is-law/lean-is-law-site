@@ -10,11 +10,12 @@ const source=f=>readFileSync(new URL('../../../dist/'+f,import.meta.url),'utf8')
 const domain='.therealaarkay.workers.dev';
 for(const state of ['paused','ready','offline','wrong-mode','unknown-host']){
   test('public questionnaire and links with '+state+' status',async()=>{
-    const link={href:'start.html'},price={hidden:true};
+    const link={href:'start.html'},price={hidden:true},notice={hidden:false};
     const window={LeanPlanPersonalizer:engine,LeanPlanDetails:details,LeanPlanPDF:pdf};
     let calls=0;
     const sandbox={window,location:{hostname:state==='unknown-host'?'example.com':'leanislaw'+domain},AbortSignal,
-      document:{querySelectorAll:()=>[link],querySelector:s=>s==='[data-pricing-checkout]'?price:null},
+      document:{querySelectorAll:()=>[link],querySelector:s=>s==='[data-pricing-checkout]'?price:
+        s==='[data-checkout-availability]'?notice:null},
       fetch:async url=>{
         calls++;assert.equal(url,'https://leanislaw-payments-live'+domain+'/api/status');
         if(state==='offline')throw Error('Offline');
@@ -30,6 +31,7 @@ for(const state of ['paused','ready','offline','wrong-mode','unknown-host']){
     await window.LeanLaunchReady;
     const open=state==='ready';
     assert.equal(link.href,open?'/live-checkout.html':'start.html');
+    assert.equal(notice.hidden,open);
     assert.equal(price.hidden,!open);assert.equal(calls,state==='unknown-host'?0:1);
     assert.equal(box.innerHTML.includes('Download draft PDF'),!open);
     assert.equal(box.innerHTML.includes('Get my full plan PDF'),open);

@@ -13,6 +13,8 @@ for(const path of pages) {
   assert(html.includes('Effective 10 December 2026'),path+' missing effective date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
+  assert(html.includes('href="/live-recover.html"'),path+' missing recovery link');
+  assert(!html.includes('Real sales are not open.'),path+' hardcoded sales status');
   for(const link of pages)assert(html.includes('href="'+link+'"'),path+' missing link '+link);
 }
 for(const path of ['index.html','start.html','about-preview.html',
@@ -28,6 +30,12 @@ assert(contact.includes('tel:+918168532312'));
 assert(contact.includes('48 hours'));
 assert(contact.includes('seven calendar days'));
 const privacy=file('privacy.html');
+assert(privacy.includes('If payment does not complete, we keep the plan details prepared at checkout for up to seven days.'));
+const home=file('index.html');
+assert(home.includes('data-checkout-availability'));
+assert(home.includes('When you start a paid order, the website sends your answers and email to our server'));
+const faq=JSON.parse(file('content/site.json')).faq_subscription_answer;
+assert(faq.includes('A new plan requires another purchase.')&&home.includes(faq));
 assert(privacy.includes('Google Apps Script'));
 assert(privacy.includes('PDF attachment'));
 assert(privacy.includes('no known, suspected or uncertain food allergies'));
