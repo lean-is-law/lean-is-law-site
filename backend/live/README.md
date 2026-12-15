@@ -206,6 +206,12 @@ The same code runs on the fixed payments-test hostname with a distinct PAYTEST_D
 test Razorpay keys and a designated test inbox. Each page of its PDF contains the test order reference.
 On both deployments the worker snapshots the reduced plan at checkout. Signed captures, the browser
 and scheduled reconciliation use that snapshot. Pending unpaid snapshots expire after seven days.
+The first scheduled run after expiry clears the unpaid snapshot even when payment credentials
+are unavailable. The order record still retains the email address and profile digest. This
+is a snapshot cleanup, not an erasure of the entire order. The privacy wording awaits review.
+An interrupted payment confirmation can be retried in the original tab without another
+order. The payment result is held in memory only. If the tab closes, email delivery and
+reconciliation still operate independently. Support should check the original order first.
 Verification issues a private code and stores its digest. The email contains the PDF only.
 Support can retry delivery through POST /api/admin/resend-email using a private ADMIN_TOKEN.
 A successful explicit resend uses its own signed delivery generation. Routine retries reuse that generation.

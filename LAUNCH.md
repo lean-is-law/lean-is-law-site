@@ -70,6 +70,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
    $backup = Join-Path $env:TEMP ("lean-orders-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".local-backup.sql")
    npx wrangler d1 export leanislaw-orders-live --remote --config $liveConfig --output $backup
    if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $backup)) { throw "Backup failed. Stop here." }
+   npx wrangler d1 migrations list leanislaw-orders-live --remote --config $liveConfig
    npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA table_info(live_orders)"
    npx wrangler d1 execute leanislaw-orders-live --remote --config $liveConfig --command "PRAGMA index_list(live_orders)"
    ```
