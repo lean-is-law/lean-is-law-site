@@ -58,30 +58,48 @@
     }catch{return false;}
   }
   async function paid(current,payload){
-    if(session!==current)return;
+    if(session!==current||current.plan||current.confirming)return;
+    // Retain only in this tab. Confirmation never starts another order.
+    current.receipt??={
+      razorpay_payment_id:payload.razorpay_payment_id,
+      razorpay_order_id:payload.razorpay_order_id,
+      razorpay_signature:payload.razorpay_signature
+    };
+    current.confirming=true;current.busy=true;
+    const retry=q(current.target,'[data-pay-retry]');
+    const back=q(current.target,'#back-to-profile');
+    const button=q(current.target,'[data-pay-pay]');
+    if(button)button.disabled=true;
+    if(back)back.disabled=true;
+    if(retry)retry.hidden=true;
     try{
-      say('Validating Razorpay signature and captured payment with the server…');
-      const proof=await api('/api/orders/verify',{
-        razorpay_payment_id:payload.razorpay_payment_id,
-        razorpay_order_id:payload.razorpay_order_id,
-        razorpay_signature:payload.razorpay_signature
-      });
-      if(session!==current)return;
-      current.token=proof.access_token;
-      say('Payment captured. Saving your one final plan…');
+      if(!current.token){
+        say('Checking your payment with Razorpay. Please keep this tab open.');
+        const proof=await api('/api/orders/verify',current.receipt);
+        if(session!==current)return;
+        if(!proof.access_token)throw Error('Missing confirmation');
+        current.token=proof.access_token;
+      }
+      say('Payment confirmed. Saving your plan.');
       const data=await api('/api/plans/finalize',{answers:current.answers},current.token);
       if(session!==current)return;
+      if(!data.plan)throw Error('Missing plan');
       saved(current,data.plan);
+      current.receipt=null;
+      if(back)back.disabled=false;
       say(data.emailDelivery==='sent'?
         'Payment verified. Your PDF has been sent to '+current.email+
         ' and is available to download here. Please check spam too.':
         'Payment verified and your PDF is saved. Email delivery is pending; '+
         'you can download it here now and use your recovery code later.');
     }catch{
-      if(session===current)say(
-        'Payment confirmation or plan finalisation is incomplete. '+
-        'Do not pay again automatically. Contact support with your Razorpay payment reference.');
-    }finally{if(session===current)current.busy=false;}
+      if(session===current){
+        if(retry)retry.hidden=false;
+        say((current.token?'Payment confirmed. Your plan could not be loaded. ':'We could not confirm your payment yet. ')+
+          'Do not pay again. Retry here for free or contact support with your payment reference '+
+          current.receipt.razorpay_payment_id+'.');
+      }
+    }finally{current.busy=false;current.confirming=false;}
   }
   function saved(current,model){
     if(session!==current)return;
@@ -101,7 +119,7 @@
     say('Payment verified and one final plan saved. Keep your private recovery code.');
   }
   async function pay(current){
-    if(session!==current||current.busy||current.plan)return;
+    if(session!==current||current.busy||current.plan||current.receipt)return;
     if(!q(current.target,'[data-pay-consent]')?.checked){
       say('Read and accept the Terms, Privacy Policy and Refund Policy before paying.');
       return;
@@ -140,15 +158,15 @@
         theme:{color:'#e42d48'},
         handler:response=>paid(current,response),
         modal:{ondismiss:()=>{
-          if(session===current && !current.token && !current.plan){
+          if(session===current&&!current.receipt&&!current.plan){
             current.busy=false;if(btn)btn.disabled=false;
-            say('Checkout closed. No new plan has been issued.');
+            window.turnstile?.reset?.(current.widgetId);
+            say('Checkout closed. If you were charged, check your email or contact support before trying again.');
           }
         }}
       });
       checkout.on('payment.failed',()=>{
-        if(session===current){
-          current.busy=false;if(btn)btn.disabled=false;
+        if(session===current&&!current.receipt&&!current.plan){
           say('Payment was not completed. Please review the Razorpay result before retrying.');
         }
       });
@@ -157,6 +175,7 @@
     }catch(error){
       if(session===current){
         current.busy=false;if(btn)btn.disabled=false;
+        window.turnstile?.reset?.(current.widgetId);
         if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
         if(cfg.mode==='test'){
           const reason=orderSaved?'checkout_window_failed':error?.message;
@@ -177,17 +196,17 @@
         current.widgetId=window.turnstile.render(holder,{
           sitekey:cfg.turnstileSiteKey,
           action:'lean_checkout',
-          callback:()=>{if(session===current)say('Verification complete. Ready for checkout.');},
-          'expired-callback':()=>{if(session===current)say('Verification expired. Complete it again.');}
+          callback:()=>{if(session===current&&!current.busy&&!current.receipt&&!current.plan)say('Verification complete. Ready for checkout.');},
+          'expired-callback':()=>{if(session===current&&!current.busy&&!current.receipt&&!current.plan)say('Verification expired. Complete it again.');}
         });
       }catch{say('Verification could not start. Refresh the page.');}
     }else if(retries<50)setTimeout(()=>challenge(current,retries+1),200);
     else say('Verification could not load. Check your browser settings.');
   }
   function start(target,answers){
-    if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy)return;
+    if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy||session?.receipt)return;
     const current={target,answers:Object.freeze({...answers}),
-      token:null,plan:null,widgetId:null,busy:false,email:null};
+      token:null,plan:null,widgetId:null,busy:false,email:null,receipt:null,confirming:false};
     session=current;
     const eligible=potentialCandidate(current.answers);
     target.innerHTML='<div class="v1-layout">'+
@@ -216,7 +235,9 @@
       '<button class="primary-button" type="button" data-pay-pay>Pay ₹99 securely</button>':
       '<p>This profile needs individual review. No payment can be started for it.</p>')+
       '<p role="status" aria-live="polite" data-pay-status>'+
-        (eligible?'Verification is loading.':'No payment started.')+'</p></section>'+
+        (eligible?'Verification is loading.':'No payment started.')+'</p>'+
+      '<div data-pay-retry hidden><button class="secondary-button" type="button" data-pay-confirm>Retry confirmation without paying again</button> '+
+      '<a href="/contact.html" target="_blank" rel="noopener">Contact support</a></div></section>'+
       '<section class="v1-part" data-pay-saved hidden>'+
       '<h3>Payment confirmed — one plan saved</h3><p data-pay-summary></p>'+
       '<button type="button" class="primary-button" data-pay-pdf>Download purchased PDF</button>'+
@@ -231,6 +252,7 @@
       '<button type="button" id="back-to-profile" class="secondary-button">Back to answers</button>'+
       '</div>';
     q(target,'[data-pay-pay]')?.addEventListener('click',()=>pay(current));
+    q(target,'[data-pay-confirm]')?.addEventListener('click',()=>{if(current.receipt)return paid(current,current.receipt);});
     q(target,'[data-pay-pdf]')?.addEventListener('click',()=>{
       if(!current.plan)return say('No verified saved plan available.');
       try{

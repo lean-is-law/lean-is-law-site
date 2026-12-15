@@ -203,7 +203,8 @@ test('support resend requires bearer, is throttled, refuses revoked orders and u
   assert.equal(result.status,429);
 });
 
-test('browser test checkout verifies payment, displays recovery code and downloads emailed PDF bytes',async()=>{
+for(const drop of [null,'/api/orders/verify','/api/plans/finalize']){
+test('browser recovers the same PDF and code with one charge and email, lost response '+drop,async()=>{
   const t=setup(),nodes=new Map();
   function element(key){
     if(!nodes.has(key))nodes.set(key,{
@@ -211,14 +212,20 @@ test('browser test checkout verifies payment, displays recovery code and downloa
     });
     return nodes.get(key);
   }
-  let checkout,download;
+  let checkout,download,failed,challenge,dropped=false;
+  const calls=[];
   const window={LEAN_LIVE_CHECKOUT:true,LEAN_LIVE_CONFIG:{mode:'test',apiBase:'https://'+t.env.EXPECTED_WORKER_HOSTNAME,
     turnstileSiteKey:t.env.TURNSTILE_SITE_KEY},LeanPlanPersonalizer:Personalizer,LeanPlanDetails:Details,
-    turnstile:{render:()=>0,getResponse:()=>'XXXX.DUMMY.TOKEN.XXXX'},
-    Razorpay:class {constructor(options){checkout=options;} on(){} open(){}},
+    turnstile:{render:(_,opts)=>{challenge=opts;return 0;},getResponse:()=>'XXXX.DUMMY.TOKEN.XXXX'},
+    Razorpay:class {constructor(options){checkout=options;} on(_,f){failed=f;} open(){}},
     LeanPlanPDF:{download:plan=>{download=Buffer.from(Pdf.exportDocument(plan));}}};
   const flow=readFileSync(new URL('../../../dist/live-payment-flow.js',import.meta.url),'utf8');
-  vm.runInNewContext(flow,{window,fetch:(url,options)=>t.request(new URL(url).pathname,options)});
+  vm.runInNewContext(flow,{window,fetch:async(url,options)=>{
+    const path=new URL(url).pathname;calls.push(path);
+    const result=await t.request(path,options);
+    if(path===drop&&!dropped){dropped=true;throw Error('lost response');}
+    return result;
+  }});
   window.LeanPurchaseLive.start(element('result'),answers);
   assert(element('result').innerHTML.includes('data-pay-email'));
   element('[data-pay-consent]').checked=true;
@@ -227,11 +234,26 @@ test('browser test checkout verifies payment, displays recovery code and downloa
   assert.equal(checkout.key,t.env.RAZORPAY_KEY_ID);assert.equal(checkout.amount,9900);
   await checkout.handler({razorpay_payment_id:pay,razorpay_order_id:order,
     razorpay_signature:hmac(order+'|'+pay,t.env.RAZORPAY_KEY_SECRET)});
+  if(drop){
+    assert(dropped);
+    failed();checkout.modal.ondismiss();challenge['expired-callback']();
+    assert.match(element('[data-pay-status]').textContent,/Do not pay again/);
+    assert.equal(element('[data-pay-retry]').hidden,false);
+    assert.equal(element('[data-pay-pay]').disabled,true);
+    await element('[data-pay-pay]').click();
+    await Promise.all([element('[data-pay-confirm]').click(),element('[data-pay-confirm]').click()]);
+  }
+  assert.equal(element('[data-pay-retry]').hidden,true);
+  assert.equal(calls.filter(p=>p==='/api/orders').length,1);
+  for(const path of ['/api/orders/verify','/api/plans/finalize'])
+    assert.equal(calls.filter(p=>p===path).length,drop===path?2:1);
+  assert.equal(t.state.mail.length,1);
   assert.match(element('[data-pay-code]').value,/^[0-9a-f]{64}$/);
   await element('[data-pay-recheck]').click();
   await element('[data-pay-pdf]').click();
   assert.deepEqual(download,t.state.mail[0].attachments[0]);
 });
+}
 test('unrelated capture is acknowledged without fulfilment',async()=>{
   const t=setup();assert.equal((await t.webhook()).status,200);
   assert(!t.plan());assert(!t.state.providerCalls.length);
