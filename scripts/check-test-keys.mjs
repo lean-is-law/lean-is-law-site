@@ -37,17 +37,45 @@ export async function checkPair(id,key,{fetcher=fetch,run=spawnSync}={}){
   return result.status===0?'Test keys verified and saved.':'Razorpay accepted the pair. Cloudflare did not confirm the update.';
 }
 
-export function windowsInput(run=spawnSync){
-  const script=readFileSync(new URL('./test-key-window.ps1',import.meta.url),'utf8');
-  const ps=join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
-  const result=run(ps,['-NoProfile','-STA','-NonInteractive','-Command',script],{
-    stdio:['ignore','pipe','pipe'],encoding:'utf8',windowsHide:true
-  });
-  if(result.status!==0)throw Error('Could not open the test key window.');
-  if(!result.stdout.trim())return null;
-  const pair=JSON.parse(result.stdout);
-  if(!Array.isArray(pair)||pair.length!==2||!pair.every(s=>typeof s==='string'))throw Error('Invalid input.');
-  return pair;
+export async function readPair(input,output){
+  // Discard readline's normal echo. Only fixed labels and asterisks reach the screen.
+  const silent=new Writable({write(_data,_encoding,done){done();}});
+  const terminal=createInterface({input,output:silent,terminal:true,historySize:0});
+  const cancel=new AbortController();
+  terminal.on('SIGINT',()=>cancel.abort());
+  terminal.on('close',()=>cancel.abort());
+  async function ask(label){
+    output.write(label+' ');
+    let count=0;
+    function mask(_text,key){
+      if(key?.name==='return'||key?.name==='enter')return;
+      const length=Math.min(terminal.line.length,48);
+      if(length>count)output.write('*'.repeat(length-count));
+      if(length<count)output.write('\b \b'.repeat(count-length));
+      count=length;
+    }
+    input.on('keypress',mask);
+    try{
+      return (await terminal.question('',{signal:cancel.signal})).trim();
+    }finally{
+      input.off('keypress',mask);
+      output.write('\n');
+    }
+  }
+  try{
+    output.write('Paste each value here, then press Enter. Ctrl+C cancels.\n');
+    const id=await ask('1/2 Test Key ID >');
+    if(!/^rzp_test_[a-zA-Z0-9]+$/.test(id)){
+      output.write('Stopped. Use the Key ID starting with rzp_test_.\n');
+      return null;
+    }
+    const key=await ask('2/2 Test Key Secret >');
+    return [id,key];
+  }catch(error){
+    if(error.name!=='AbortError')throw error;
+    output.write('Cancelled. Nothing saved.\n');
+    return null;
+  }finally{terminal.close();}
 }
 
 async function main(){
@@ -55,31 +83,10 @@ async function main(){
     console.log('Run this in PowerShell using the project copy of Node and Wrangler.');
     return;
   }
-  if(process.platform==='win32'){
-    console.log('Enter both test keys in the Lean Is Law window. Each field shows dots.');
-    const pair=windowsInput();
-    if(!pair){console.log('Cancelled. Nothing saved.');return;}
-    console.log('Checking with Razorpay before updating the test site...');
-    console.log(await checkPair(...pair));
-    return;
-  }
-  const silent=new Writable({write(_data,_encoding,done){done();}});
-  const terminal=createInterface({input:process.stdin,output:silent,terminal:true,historySize:0});
-  terminal.on('SIGINT',()=>terminal.close());
-  try{
-    console.log('Both entries stay hidden. Press Enter after each paste. Ctrl+C cancels.');
-    console.log('Paste your Test Key ID');
-    const id=(await terminal.question('')).trim();
-    if(!/^rzp_test_[a-zA-Z0-9]+$/.test(id)){
-      console.log('Stopped. Use the Key ID starting with rzp_test_.');
-      return;
-    }
-    console.log('Paste the matching Test Key Secret');
-    const key=(await terminal.question('')).trim();
-    terminal.close();
-    console.log('Checking with Razorpay before updating the test site...');
-    console.log(await checkPair(id,key));
-  }finally{terminal.close();}
+  const pair=await readPair(process.stdin,process.stdout);
+  if(!pair)return;
+  console.log('Checking with Razorpay before updating the test site...');
+  console.log(await checkPair(...pair));
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

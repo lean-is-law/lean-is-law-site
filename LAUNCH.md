@@ -41,7 +41,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
    npx wrangler secret put ADMIN_TOKEN --config $testConfig
    ```
 
-   **If Razorpay rejects the test login**, run `& '..\Tools\node.exe' '.\scripts\check-test-keys.mjs'` in PowerShell from the checkout folder on the Windows machine with the project tools. In the Lean Is Law window, paste the test ID and matching secret into the two masked fields. Click **Check and save**. A read-only request checks the pair with Razorpay. Only a successful check updates both Cloudflare test keys together. The tool never creates an order. Keep the secret out of screenshots and chat.
+   **If Razorpay rejects the test login**, run `& '..\Tools\node.exe' '.\scripts\check-test-keys.mjs'` in PowerShell from the checkout folder on the Windows machine with the project tools. At the first prompt paste the test ID, check for asterisks and press Enter. At the second prompt do the same for the matching secret. A read-only request checks the pair with Razorpay. Only a successful check updates both Cloudflare test keys together. The tool never creates an order. Keep the secret out of screenshots and chat.
 
 5. In Razorpay **Test Mode → Account & Settings → Webhooks**, add this URL with the same **test webhook secret**. Enable `payment.captured`, `order.paid`, `refund.processed`, `payment.refunded` and `payment.dispute.created`. Confirm the webhook is enabled and payments are set to capture. The URL is `https://leanislaw-payments-test.therealaarkay.workers.dev/api/webhooks/razorpay`.
 

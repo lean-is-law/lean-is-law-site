@@ -1,40 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {checkPair,windowsInput} from '../../../scripts/check-test-keys.mjs';
+import {PassThrough} from 'node:stream';
+import {setImmediate as tick} from 'node:timers/promises';
+import {checkPair,readPair} from '../../../scripts/check-test-keys.mjs';
 
 const id='rzp_test_fixture',key='mock-only-secret';
-test('the Windows dialog returns only a confirmed pair and handles cancellation',()=>{
-  const pair=windowsInput((exe,args,options)=>{
-    assert.match(exe,/powershell\.exe$/i);
-    assert.deepEqual(options.stdio,['ignore','pipe','pipe']);
-    assert.doesNotMatch(args.join(' '),/mock-only-secret|rzp_test_fixture/);
-    return {status:0,stdout:JSON.stringify([id,key])};
-  });
-  assert.deepEqual(pair,[id,key]);
-  assert.equal(windowsInput(()=>({status:0,stdout:''})),null);
-  assert.throws(()=>windowsInput(()=>({status:1,stdout:''})),/Could not open/);
+test('terminal accepts pasted and edited keys with visible masking and no raw output',async()=>{
+  const input=new PassThrough();
+  let screen='';
+  const result=readPair(input,{write:s=>{screen+=s;}});
+  input.write(id);
+  assert(screen.includes('*'.repeat(id.length)));
+  input.write('\r');
+  await tick();
+  assert(screen.includes('2/2 Test Key Secret'));
+  input.write('x\x7f'+key);
+  assert(screen.endsWith('*'.repeat(key.length)));
+  input.write('\r');
+  assert.deepEqual(await result,[id,key]);
+  assert.doesNotMatch(screen,/fixture|mock-only|rzp_test/);
+  assert.equal(input.listenerCount('keypress'),0);
 });
-test('Windows fields mask both entries and accept a pasted test pair without opening a window',
-  {skip:process.platform!=='win32'},()=>{
-    const pair=windowsInput((exe,args,options)=>{
-      const script=args.pop();
-      const offline=script.replace('$form.ShowDialog()', `$form.DialogResult`).replace('try {',`
-        if (!$idBox.UseSystemPasswordChar -or !$secretBox.UseSystemPasswordChar -or $save.Enabled) {throw 'unsafe fields'}
-        $idBox.Text = 'rzp_live_wrong'
-        $secretBox.Text = 'mock-only-secret'
-        if ($save.Enabled) {throw 'live id accepted'}
-        $idBox.Text = 'rzp_test_fixture'
-        if (!$save.Enabled) {throw 'test id rejected'}
-        $form.DialogResult = 'OK'
-        try {`);
-      assert(!offline.includes('ShowDialog('));
-      const result=spawnSync(exe,[...args,offline],{...options,timeout:15000});
-      assert.equal(result.status,0,result.stderr);
-      return result;
-    });
-    assert.deepEqual(pair,[id,key]);
-  });
+test('cancelling or entering a live ID stops before requesting or saving the secret',async()=>{
+  for(const entry of ['\x03','rzp_live_fixture\r']){
+    const input=new PassThrough();
+    let screen='';
+    const result=readPair(input,{write:s=>{screen+=s;}});
+    input.write(entry);
+    assert.equal(await result,null);
+    assert.doesNotMatch(screen,/2\/2|fixture/);
+    assert.match(screen,/Cancelled|Stopped/);
+  }
+});
 function mock(status,exit=0){
   const reads=[],writes=[];
   return {reads,writes,fetcher:async(url,options)=>{
