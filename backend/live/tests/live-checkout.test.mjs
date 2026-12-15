@@ -113,6 +113,9 @@ const disabledEmail=await call('GET','/api/status',undefined,site,
 assert.equal(disabledEmail.checkoutReady,false);
 const status=await call('GET','/api/status');
 assert.equal(status.status,200);assert.equal(status.checkoutReady,true);
+const mismatch=await call('GET','/api/status',undefined,site,{...env,APPROVED_RULES_VERSION:'old-rules'});
+assert.equal(mismatch.checkoutReady,false);assert.equal(mismatch.turnstileSiteKey,null);
+assert(mismatch.missingGates.includes('APPROVED_RULES_VERSION'));
 assert.equal(status.amountPaise,9900);
 assert.equal(status.headers.get('access-control-allow-origin'),site);
 assert.equal((await call('GET','/api/status',undefined,site,
@@ -254,6 +257,10 @@ assert.equal((await call('POST','/api/orders/verify',{
 },site,salesPaused)).status,404);
 
 const actualApp=createLiveApp({fetcher:fakeFetch,cryptoAPI:webcrypto,clock:()=>123456});
+const unapprovedStatus=await (await actualApp.fetch(req('GET','/api/status'),env)).json();
+assert.equal(unapprovedStatus.checkoutReady,false);
+assert.equal(unapprovedStatus.gates.APPROVED_RULES_VERSION,false);
+assert.equal(unapprovedStatus.turnstileSiteKey,null);
 const realInput={age:'28',limitations:'none',goal:'muscle',height:'175',
   weight:'75',experience:'regular',days:'4',minutes:'45',equipment:'gym',
   equipmentOther:'',activity:'mixed',diet:'vegetarian',allergyStatus:'none',

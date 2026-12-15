@@ -393,6 +393,17 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
     if(path==='/api/status'&&request.method==='GET'){
       const checks=gates(env);
+      // Confirm the deployed generator agrees with the release settings before
+      // inviting buyers into checkout. A fictional profile stays in memory.
+      if(!isTest(env)&&checks.APPROVED_RULES_VERSION){
+        try{
+          const sample=build({age:30,limitations:'none',height:170,weight:70,goal:'muscle',
+            experience:'some',days:3,minutes:30,equipment:'dumbbells',equipmentOther:'',
+            activity:'mixed',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',
+            prep:'20',budget:250,obstacle:'consistency'});
+          checks.APPROVED_RULES_VERSION=validApprovedModel(sample,env);
+        }catch{checks.APPROVED_RULES_VERSION=false;}
+      }
       checks.DB_SCHEMA=await orderStorageReady(env.DB);
       const missingGates=Object.keys(checks).filter(name=>!checks[name]);
       return respond({ok:true,mode:mode(env),checkoutReady:missingGates.length===0,gates:checks,missingGates,
