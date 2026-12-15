@@ -62,6 +62,29 @@ const sample={age:'28',limitations:'none',goal:'muscle',height:'175',weight:'75'
   activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',
   prep:'40',budget:'350',obstacle:'consistency'};
 const draft=details.enrich(engine.build(sample));
+async function checkoutFailure(mode,error,fetch=async()=>Response.json({error},{status:503})){
+  const status={},pay={addEventListener:(_,fn)=>{pay.click=fn;}};
+  const address={value:'buyer@example.com'};
+  const fields={'[data-pay-status]':status,'[data-pay-pay]':pay,'[data-pay-consent]':{checked:true},
+    '[data-pay-email]':address,'[data-pay-email-confirm]':address,'[data-pay-turnstile]':{}};
+  const window={LEAN_LIVE_CONFIG:{mode,apiBase:'https://example.invalid'},LEAN_LIVE_CHECKOUT:true,
+    LeanPlanDetails:{enrich:()=>({...draft,details:{suitableForSale:true}})},LeanPlanPersonalizer:engine,
+    turnstile:{render:()=>1,getResponse:()=>'mock-only-token'},Razorpay:()=>assert.fail('Unexpected payment')};
+  new Script(paid).runInNewContext({window,fetch});
+  window.LeanPurchaseLive.start({querySelector:key=>fields[key]},sample);
+  await pay.click();
+  assert.equal(pay.disabled,false);
+  return status.textContent;
+}
+assert.match(await checkoutFailure('test','razorpay_auth_failed'),/rejected the test login/);
+assert.match(await checkoutFailure('test','order_save_failed'),/could not save/);
+assert.match(await checkoutFailure('live','razorpay_auth_failed'),/^Checkout could not start/);
+assert.match(await checkoutFailure('test','private fixture'),/^Checkout could not start/);
+assert.match(await checkoutFailure('test',null,async()=>{throw Error('offline');}),/could not connect/);
+assert.match(await checkoutFailure('test',null,async()=>new Response('private fixture')),/unreadable/);
+assert.match(await checkoutFailure('test',null,async()=>Response.json({
+  razorpay_key_id:'rzp_test_mock',amount:9900,currency:'INR',order_id:'order_fixture'
+})),/could not open Razorpay/);
 assert.equal(draft.details.suitableForSale,false);
 assert.equal(pdf.eligible(draft),true);
 const original=Buffer.from(pdf.exportDocument(draft)).toString('latin1');

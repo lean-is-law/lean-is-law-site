@@ -43,7 +43,7 @@ function setup(){
       return Response.json(script.doPost({postData:{contents:options.body}}));
     }
     if(url.endsWith('/siteverify'))return Response.json({success:true,hostname:'example.com'});
-    if(url.endsWith('/v1/orders'))return Response.json({id:order,...JSON.parse(options.body)});
+    if(url.endsWith('/v1/orders'))return state.orderResponse?.()??Response.json({id:order,...JSON.parse(options.body)});
     if(url.endsWith('/orders/'+order+'/payments'))return Response.json({items:[state.payment]});
     if(url.endsWith('/payments/'+pay))return Response.json(state.payment);
     throw Error('Unexpected provider URL');
@@ -85,6 +85,27 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
   assert((await (await broken.request('/api/status')).json()).missingGates.includes('DB_SCHEMA'));
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
   assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+});
+test('order failures in test mode identify the failed step without revealing provider or buyer data',async()=>{
+  for(const [status,reason] of [[401,'razorpay_auth_failed'],[403,'razorpay_access_denied'],
+    [400,'razorpay_order_rejected'],[422,'razorpay_order_rejected'],[429,'razorpay_busy'],
+    [503,'razorpay_unavailable'],[200,'razorpay_order_mismatch']]){
+    const t=setup();
+    t.state.orderResponse=()=>Response.json({id:order,amount:1,description:'private fixture'}, {status});
+    const response=await t.start();
+    assert.equal(response.status,503);
+    assert.deepEqual(await response.json(),{ok:false,error:reason});
+    assert.equal(t.db.prepare('SELECT COUNT(*) AS total FROM live_orders').first().total,0);
+    assert.equal(t.state.mail.length,0);
+  }
+  const offline=setup();
+  offline.state.orderResponse=()=>{throw Error('private network error');};
+  assert.deepEqual(await (await offline.start()).json(),{ok:false,error:'razorpay_unavailable'});
+  const t=setup();
+  t.db.db.exec('DROP TABLE live_orders');
+  assert.deepEqual(await (await t.start()).json(),{ok:false,error:'order_save_failed'});
+  t.db.db.exec('DROP TABLE checkout_limits');
+  assert.deepEqual(await (await t.start()).json(),{ok:false,error:'order_limit_unavailable'});
 });
 test('tab closed: signed webhook alone saves one checkout snapshot and mails identical watermarked bytes',async()=>{
   const t=setup();assert.equal((await t.start()).status,201);

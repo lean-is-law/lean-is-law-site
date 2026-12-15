@@ -100,6 +100,14 @@ async function call(method,path,body,origin=site,envOverride=env,headers={}){
 }
 const body={answers:fixture,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'};
 
+// The public checkout must not expose the cause of a provider failure.
+const denied=createLiveApp({build:syntheticApprovedModel,fetcher:async url=>url.endsWith('/siteverify')
+  ?Response.json({success:true,hostname:env.TURNSTILE_EXPECTED_HOSTNAME,action:env.TURNSTILE_EXPECTED_ACTION})
+  :Response.json({description:'private fixture'},{status:401})});
+const deniedOrder=await denied.fetch(req('POST','/api/orders',body),{...env,DB:new TestD1()});
+assert.equal(deniedOrder.status,503);
+assert.deepEqual(await deniedOrder.json(),{ok:false,error:'temporarily_unavailable'});
+
 const disabledEmail=await call('GET','/api/status',undefined,site,
   {...env,EMAIL_DELIVERY_READY:'false'});
 assert.equal(disabledEmail.checkoutReady,false);

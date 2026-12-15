@@ -147,6 +147,23 @@ async function orderAllowed(request,env,cryptoAPI,clock,scope='checkout'){
   ).bind(hash).run();
   return increment.meta?.changes===1;
 }
+class RazorpayError extends Error {
+  constructor(status){
+    super('Provider not ready');
+    this.status=status;
+  }
+}
+function orderFailure(stage,err){
+  // Never include provider response bodies, submitted answers or database errors.
+  if(stage!=='razorpay_unavailable'||!(err instanceof RazorpayError))return stage;
+  switch(err.status){
+    case 401:return 'razorpay_auth_failed';
+    case 403:return 'razorpay_access_denied';
+    case 400:case 422:return 'razorpay_order_rejected';
+    case 429:return 'razorpay_busy';
+    default:return 'razorpay_unavailable';
+  }
+}
 async function razorpay(env,fetcher,method,resource,payload){
   const response=await fetcher('https://api.razorpay.com/v1/'+resource,{
     method,
@@ -157,7 +174,7 @@ async function razorpay(env,fetcher,method,resource,payload){
     },
     body:payload?JSON.stringify(payload):undefined
   });
-  if(!response.ok)throw Error('Provider not ready');
+  if(!response.ok)throw new RazorpayError(response.status);
   return response.json();
 }
 async function tokenOrder(request,env,cryptoAPI){
@@ -404,6 +421,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     if(!readyForThisRoute)return error(503,'checkout_not_enabled',allowedOrigin);
     const ok=(x,status=200)=>respond(x,status,allowedOrigin);
     const no=(status,reason)=>error(status,reason,allowedOrigin);
+    let orderStage;
     try{
       if(path==='/api/orders'&&request.method==='POST'){
         const input=await jsonBody(request);
@@ -411,24 +429,33 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
         if(isTest(env)&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'use_configured_test_inbox');
         if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
+        orderStage='challenge_unavailable';
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');
+        orderStage='plan_build_failed';
         const model=build(input.answers);
         if(!validApprovedModel(model,env))return no(422,'profile_needs_review');
+        orderStage='order_limit_unavailable';
         if(!await orderAllowed(request,env,cryptoAPI,clock))
           return no(429,'too_many_checkout_attempts');
+        orderStage='order_preparation_failed';
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
         const receipt=createCheckoutReceipt(cryptoAPI);
+        orderStage='razorpay_unavailable';
         const order=await razorpay(env,fetcher,'POST','orders',{
           amount:AMOUNT_PAISE,currency:CURRENCY,receipt,partial_payment:false,
           notes:{product:PRODUCT_CODE}
         });
+        orderStage='razorpay_order_mismatch';
         if(!apiId(order.id,'order') || order.amount!==AMOUNT_PAISE ||
           order.currency!==CURRENCY||order.receipt!==receipt)
           throw Error('Bad order from payment provider');
+        orderStage='plan_snapshot_failed';
+        const snapshot=JSON.stringify(savedModel(model,env,order.id));
+        orderStage='order_save_failed';
         await env.DB.prepare(
           'INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at,customer_email,pending_plan_json) VALUES(?,?,?,?,?,?,?,?)'
-        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email,JSON.stringify(savedModel(model,env,order.id))).run();
+        ).bind(order.id,receipt,AMOUNT_PAISE,CURRENCY,digest,clock(),email,snapshot).run();
         return ok({ok:true,order_id:order.id,
           amount:AMOUNT_PAISE,currency:CURRENCY,
           razorpay_key_id:env.RAZORPAY_KEY_ID},201);
@@ -492,7 +519,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         return plan?ok({ok:true,plan}):no(404,'plan_not_ready');
       }
       return no(404,'not_found');
-    }catch{
+    }catch(err){
+      if(isTest(env)&&orderStage)return no(503,orderFailure(orderStage,err));
       return no(503,'temporarily_unavailable');
     }
   },async scheduled(_controller,env){

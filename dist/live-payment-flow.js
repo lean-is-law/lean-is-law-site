@@ -10,6 +10,27 @@
   function safe(s){return String(s??'').replace(/[&<>"']/g,
     x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[x]));}
   function say(s){const box=q(session?.target,'[data-pay-status]');if(box)box.textContent=s;}
+  const testErrors={
+    checkout_unreachable:'The browser could not connect to the test checkout service.',
+    checkout_response_invalid:'The test checkout service returned an unreadable response.',
+    checkout_window_failed:'The website saved the order but could not open Razorpay.',
+    challenge_failed:'Verification expired or failed. Refresh the page and try again.',
+    challenge_unavailable:'The website could not reach Cloudflare verification.',
+    profile_needs_review:'This profile needs review. Try a supported adult test example.',
+    plan_build_failed:'The website could not build the test plan.',
+    order_limit_unavailable:'The website could not check the order limit.',
+    too_many_checkout_attempts:'Too many attempts. Try again in an hour.',
+    order_preparation_failed:'The website could not prepare the order reference.',
+    razorpay_auth_failed:'Razorpay rejected the test login. Check that both keys are from the same active test pair.',
+    razorpay_access_denied:'Razorpay denied access. Check the test account permissions.',
+    razorpay_order_rejected:'Razorpay rejected the order details.',
+    razorpay_busy:'Razorpay is limiting requests. Please wait before trying again.',
+    razorpay_unavailable:'The website could not get a valid response from Razorpay.',
+    razorpay_order_mismatch:'Razorpay returned an unexpected order reference, receipt, amount or currency.',
+    plan_snapshot_failed:'The website could not prepare a copy of the plan.',
+    order_save_failed:'Razorpay created the order but the website could not save it.',
+    checkout_not_enabled:'Test checkout is paused. Check the test site settings.'
+  };
   async function api(path,body,token){
     if(!cfg||!/^https:\/\//.test(cfg.apiBase))throw Error('Checkout not configured');
     const response=await fetch(cfg.apiBase+path,{
@@ -18,8 +39,8 @@
       headers:{...(body?{'Content-Type':'application/json'}:{}),
         ...(token?{'Authorization':'Bearer '+token}:{})},
       ...(body?{body:JSON.stringify(body)}:{})
-    });
-    const data=await response.json();
+    }).catch(()=>{throw Error('checkout_unreachable');});
+    const data=await response.json().catch(()=>{throw Error('checkout_response_invalid');});
     if(!response.ok)throw Error(data.error||('Server error '+response.status));
     return data;
   }
@@ -98,6 +119,7 @@
     const token=window.turnstile?.getResponse?.(current.widgetId);
     if(!token){say('Complete the verification challenge to continue.');return;}
     current.busy=true;
+    let orderSaved=false;
     const btn=q(current.target,'[data-pay-pay]');if(btn)btn.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
@@ -106,6 +128,7 @@
       if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
         throw Error('Checkout could not confirm the correct amount');
+      orderSaved=true;
       const checkout=new window.Razorpay({
         key:order.razorpay_key_id,
         order_id:order.order_id,
@@ -135,6 +158,12 @@
       if(session===current){
         current.busy=false;if(btn)btn.disabled=false;
         if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
+        if(cfg.mode==='test'){
+          const reason=orderSaved?'checkout_window_failed':error?.message;
+          if(Object.hasOwn(testErrors,reason)){
+            say('Test checkout stopped. '+testErrors[reason]);return;
+          }
+        }
         say('Checkout could not start. No payment was initiated. Please try again or contact support.');
       }
     }
