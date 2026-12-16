@@ -134,8 +134,10 @@ async function turnstileValid(request,env,fetcher,token){
   form.set('response',token);
   const ip=request.headers.get('cf-connecting-ip');
   if(ip)form.set('remoteip',ip);
+  // Workers at our compatibility date reject redirect:'error' before sending.
+  // In manual mode no redirect is followed, and the ok check rejects all 3xx.
   const response=await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify',{
-    method:'POST',body:form,redirect:'error'
+    method:'POST',body:form,redirect:'manual'
   });
   if(!response.ok)return false;
   const result=await response.json();
@@ -178,7 +180,7 @@ function orderFailure(stage,err){
 }
 async function razorpay(env,fetcher,method,resource,payload){
   const response=await fetcher('https://api.razorpay.com/v1/'+resource,{
-    method,redirect:'error',
+    method,redirect:'manual',
     headers:{
       Authorization:'Basic '+btoa(env.RAZORPAY_KEY_ID+':'+env.RAZORPAY_KEY_SECRET),
       'Content-Type':'application/json',

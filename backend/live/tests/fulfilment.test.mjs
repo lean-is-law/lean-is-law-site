@@ -42,8 +42,8 @@ function setup(){
       state.lastMessage=options.body;
       return Response.json(script.doPost({postData:{contents:options.body}}));
     }
-    assert.equal(options.redirect,'error');
-    if(url.endsWith('/siteverify'))return Response.json({success:true,hostname:'example.com'});
+    assert.equal(options.redirect,'manual');
+    if(url.endsWith('/siteverify'))return state.challengeResponse?.()??Response.json({success:true,hostname:'example.com'});
     if(url.endsWith('/v1/orders'))return state.orderResponse?.()??Response.json({id:order,...JSON.parse(options.body)});
     if(url.endsWith('/orders/'+order+'/payments'))return Response.json({items:[state.payment]});
     if(url.endsWith('/payments/'+pay))return Response.json(state.payment);
@@ -67,6 +67,19 @@ function setup(){
   return {db,env,state,script,start,verify,finalize,webhook,post,request,tick:()=>app.scheduled({},env),
     plan:()=>db.prepare('SELECT plan_json FROM live_plans').first()?.plan_json};
 }
+test('checkout refuses redirects at verification and order creation without forwarding credentials',async()=>{
+  for(const step of ['challengeResponse','orderResponse']){
+    const t=setup();
+    t.state[step]=()=>Response.redirect('https://unused.invalid/redirect',307);
+    const result=await t.start();
+    const verification=step==='challengeResponse';
+    assert.equal(result.status,verification?403:503);
+    assert.equal((await result.json()).error,verification?'challenge_failed':'razorpay_unavailable');
+    assert.equal(t.state.providerCalls.length,verification?1:2);
+    assert.equal(t.db.prepare('SELECT COUNT(*) AS total FROM live_orders').first().total,0);
+    assert.equal(t.state.mail.length,0);
+  }
+});
 test('test gates enforce isolated host, origin, DB binding, test key and configured test inbox',async()=>{
   const t=setup();
   const status=await (await t.request('/api/status')).json();
