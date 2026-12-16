@@ -1,8 +1,7 @@
 /*
  * Lean is Law - personalisation engine experiment v1
  *
- * This lives alongside the existing draft engine for testing; it is NOT
- * connected to checkout or the public questionnaire.
+ * Shared by the questionnaire, checkout and review explorer.
  *
  * Curated fitness and food EXAMPLES, not individual medical or dietetic advice.
  * Only uncomplicated profiles aged 18-64 are eligible for an automatic draft.
@@ -18,42 +17,74 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (legacy) {
   'use strict';
   if (!legacy || typeof legacy.build !== 'function') throw new Error('Load plan-engine.js first.');
-  const version = '1.0.0-experiment';
+  const version = '1.1.0-review';
 
+  // Each move carries its own coaching cue and fallback. Keep them together when substituting.
+  const moves = {
+    chair: ['Chair sit-to-stand','Use a sturdy chair against a wall. Stand slowly with feet planted and sit back gently.','Use the armrests or a higher stable chair.'],
+    bridge: ['Glute bridge','Lie on your back with knees bent and feet flat. Lift your hips a little without arching your back.','Keep hips down and gently squeeze your glutes.'],
+    wall: ['Wall push-up','Place hands on a sturdy wall at chest height. Bend your elbows slowly, then press away.','Stand closer to the wall.'],
+    wallSlide: ['Wall shoulder-blade slide','Face the wall with forearms resting on it. Slide them up a little, then down without shrugging.','Use a smaller range or squeeze shoulder blades seated.'],
+    blades: ['Seated shoulder-blade squeeze','Sit tall with relaxed shoulders. Draw your shoulder blades gently together, then release.','Reduce the movement and keep arms relaxed.'],
+    slide: ['Heel slide','Lie on your back, knees bent. Slide one heel away and back without shifting your hips. Alternate sides.','Shorten the slide.'],
+    tap: ['Supported step-back tap','Hold a stable support. Tap one foot behind you and return. Alternate sides without dipping into a lunge.','Move the foot a shorter distance.'],
+    squat: ['Bodyweight squat','Keep feet planted. Bend at hips and knees together and stand back up with control.','Sit down to a stable chair.'],
+    hinge: ['Bodyweight hip hinge','Keep knees soft. Move your hips back with a steady spine, then stand tall.','Use a small range and practise with a coach.'],
+    incline: ['Incline push-up','Use a fixed, sturdy surface. Keep your body in line as you lower your chest and press away.','Use a wall.'],
+    prone: ['Prone shoulder-blade raise','Lie face down with forehead supported. Draw shoulder blades together, raising arms slightly without arching.','Use a seated shoulder-blade squeeze.'],
+    bird: ['Bird-dog','On hands and knees, reach the opposite arm and leg away slowly. Keep hips level and alternate.','Move one limb at a time.'],
+    supported: ['Supported split squat','Hold a fixed support. Use a staggered stance and bend both knees slightly. Repeat on the other side.','Use a step-back tap with support.'],
+    march: ['March in place','Stand tall and lift alternate feet slowly. Keep a steady pace and stop if unsteady.','Hold a fixed support or march seated.'],
+    split: ['Bodyweight split squat','Set a staggered stance. Bend both knees in a controlled range and rise. Switch sides.','Hold a support and shorten the range.'],
+    oneBridge: ['Single-leg bridge','Lie on your back with one foot planted. Keep hips level during a small lift. Switch sides.','Keep both feet on the ground.'],
+    push: ['Floor push-up','Keep your trunk steady, bend your elbows with control and press up without letting hips sag.','Use a fixed incline.'],
+    reverse: ['Reverse lunge','Step back into a comfortable lunge and press through the front foot to stand. Alternate sides.','Use a supported split squat.'],
+    plank: ['Side plank','Support yourself on a forearm with elbow under shoulder. Lift hips in line, breathe and change sides.','Bend knees and support your lower body on them.'],
+    slowMarch: ['Slow marching balance','Lift one knee at a time with a steady torso. Pause only while balanced and keep support nearby.','Hold a sturdy support and keep feet low.'],
+    lowRow: ['Seated row machine with guidance','Ask gym staff to set up the machine and demonstrate first. Use easy resistance and return slowly.','Use a seated shoulder-blade squeeze if unsure.'],
+    goblet: ['Light goblet squat','Hold one light dumbbell at your chest. Bend hips and knees together with feet planted.','Practise without the weight.'],
+    weightedBridge: ['Glute bridge with a light dumbbell','Lie on your back with knees bent. Secure a light padded weight across your hips. Lift smoothly.','Leave the weight out.'],
+    row: ['Supported dumbbell row','Brace one hand on a stable bench. Draw the weight towards your hip without rotating. Switch sides.','Use less resistance and a smaller range.'],
+    suitcase: ['Suitcase hold','Stand upright with a light weight at one side. Breathe normally without leaning. Switch hands.','Use a lighter weight.'],
+    carry: ['Farmer carry','Use manageable weights on both sides. Walk slowly on a clear path and set weights down before grip tires.','Practise a short march without weights.'],
+    dbSquat: ['Dumbbell squat','Hold familiar weights at your sides. Squat with feet stable and rise without swinging the weights.','Use a bodyweight squat.'],
+    rdl: ['Dumbbell Romanian deadlift','Only if coached. Keep weights close, knees soft and spine steady. Stop before losing control.','Use an unloaded glute bridge if unfamiliar.'],
+    singlePress: ['Alternating dumbbell floor press','Use a familiar floor setup. Press one weight at a time and keep the torso from rolling.','Use an incline push-up.'],
+    dbLunge: ['Dumbbell reverse lunge','Step back with weights steady at your sides. Return without pushing off forcefully. Alternate sides.','Use a supported split squat without weights.'],
+    suitcaseWalk: ['Suitcase carry','Walk with one manageable weight at your side. Stay upright, breathe steadily and switch hands.','Practise a light stationary hold.'],
+    press: ['Leg press machine','Ask staff to check the seat. Keep hips supported, feet planted and knees soft at the top.','Use a chair sit-to-stand.'],
+    chest: ['Chest press machine','Ask staff to set handles at chest height. Keep your back supported and control the return.','Use a wall push-up.'],
+    cable: ['Seated cable row','Sit tall and draw the handle towards your ribs without rocking. Return slowly.','Use a supported row machine with guidance.'],
+    deadbug: ['Dead bug','Lie on your back. Extend opposite arm and leg slowly, keeping the trunk steady. Alternate sides.','Slide one heel at a time.'],
+    step: ['Supported low step-up','Use a secure low step and rail. Place your whole foot on the step and lower slowly. Switch sides.','Practise supported toe taps.'],
+    barSquat: ['Barbell squat (coached only)','Use only with coaching and correctly set rack safeties. Keep feet planted and stop before form changes.','Use a bodyweight squat if setup or form is uncertain.'],
+    bench: ['Bench press (coached only)','Use only with coaching, a spotter and safety supports. Lower under control without bouncing.','Use an incline push-up instead if unsure.'],
+    anti: ['Cable anti-rotation press','Use a familiar cable setup. Stand side-on and press the handle away without rotating. Switch sides.','Use a light load or a dead bug.']
+  };
+  // Columns are beginner, intermediate and advanced. Beginners never receive a carry session.
   const exerciseLibrary = {
     bodyweight: {
-      squat: ['Supported sit-to-stand', 'Bodyweight squat', 'Split-squat practice'],
-      hinge: ['Glute bridge', 'Bodyweight hip hinge', 'Single-leg bridge practice'],
-      push: ['Wall push-up', 'Incline push-up', 'Push-up variation'],
-      pull: ['Wall shoulder-blade slide', 'Prone shoulder-blade raise', 'Prone shoulder-blade raise'],
-      trunk: ['Bird-dog variation', 'Bird-dog', 'Side plank variation'],
-      lunge: ['Supported step-back', 'Reverse lunge', 'Reverse lunge'],
-      carry: ['Standing balance practice', 'March in place', 'Slow carry-style march']
+      squat:['chair','squat','split'], hinge:['bridge','hinge','oneBridge'],
+      push:['wall','incline','push'], pull:['wallSlide','prone','prone'],
+      trunk:['slide','bird','plank'], lunge:['tap','supported','reverse'], carry:[null,'march','slowMarch']
     },
     dumbbells: {
-      squat: ['Chair squat holding light dumbbell', 'Goblet squat', 'Dumbbell squat'],
-      hinge: ['Light dumbbell hip hinge', 'Dumbbell Romanian deadlift', 'Dumbbell Romanian deadlift'],
-      push: ['Light dumbbell floor press', 'Dumbbell floor press', 'Dumbbell floor press'],
-      pull: ['Supported light dumbbell row', 'One-arm supported dumbbell row', 'One-arm dumbbell row'],
-      trunk: ['Bird-dog', 'Suitcase hold', 'Suitcase carry'],
-      lunge: ['Supported split squat', 'Dumbbell reverse lunge', 'Dumbbell reverse lunge'],
-      carry: ['Suitcase hold', 'Farmer carry', 'Farmer carry']
+      squat:['chair','goblet','dbSquat'], hinge:['bridge','weightedBridge','rdl'],
+      push:['wall','incline','singlePress'], pull:['blades','row','row'],
+      trunk:['slide','bird','suitcase'], lunge:['tap','supported','dbLunge'], carry:[null,'carry','suitcaseWalk']
     },
     gym: {
-      squat: ['Leg press technique practice', 'Leg press', 'Squat or leg press'],
-      hinge: ['Light hip-hinge practice', 'Romanian deadlift variation', 'Deadlift-pattern variation'],
-      push: ['Chest-press machine', 'Chest-press machine', 'Bench or chest press'],
-      pull: ['Seated-row machine', 'Cable row', 'Cable row'],
-      trunk: ['Dead bug variation', 'Cable anti-rotation hold', 'Cable anti-rotation press'],
-      lunge: ['Assisted split squat', 'Step-up', 'Split squat'],
-      carry: ['Light farmer carry', 'Farmer carry', 'Farmer carry']
+      squat:['chair','press','barSquat'], hinge:['bridge','hinge','rdl'],
+      push:['wall','chest','bench'], pull:['lowRow','cable','cable'],
+      trunk:['slide','deadbug','anti'], lunge:['tap','step','split'], carry:[null,'carry','carry']
     }
   };
-  const goalPatterns = {
-    muscle: [['squat', 'push', 'pull', 'hinge', 'trunk'], ['hinge', 'pull', 'lunge', 'push', 'trunk']],
-    strength: [['squat', 'hinge', 'push', 'pull', 'trunk'], ['hinge', 'squat', 'pull', 'push', 'trunk']],
-    fitness: [['squat', 'pull', 'push', 'trunk', 'carry'], ['hinge', 'lunge', 'push', 'pull', 'trunk']],
-    weight: [['squat', 'pull', 'push', 'trunk', 'carry'], ['hinge', 'lunge', 'push', 'pull', 'trunk']]
+  const levels={new:'Beginner',some:'Intermediate',regular:'Advanced'};
+  const practice = {
+    slide:'Slow alternating practice',bird:'Slow alternating practice',deadbug:'Slow alternating practice',
+    plank:'Brief comfortable hold on each side',suitcase:'Brief comfortable hold on each side',
+    march:'Short comfortable march',slowMarch:'Short comfortable march',
+    carry:'Short controlled walk',suitcaseWalk:'Short controlled walk per side'
   };
   const trainingFoci = {
     muscle: 'Repeatable resistance-training practice',
@@ -61,64 +92,88 @@
     fitness: 'Strength movement practice and comfortable everyday activity',
     weight: 'A sustainable movement routine, not calorie punishment'
   };
-  // All food options are illustrative. Each cell is a prepared meal idea, NOT a measured prescription.
-  // Value lists favour everyday staples, but no prices or portions are guaranteed.
+  // Keep a whole day together. Each flexible row also offers an alternative dinner
+  // for the higher budget. Never shift one meal independently of the others.
   const foodIdeas = {
-    vegetarian: {
-      breakfast: {
-        value: ['Vegetable poha with curd','Oats with milk and banana','Besan chilla with curd','Vegetable upma with curd','Dalia with milk','Idli with sambar','Roti with curd and fruit'],
-        flexible: ['Paneer and vegetable sandwich','Greek-style curd, oats and fruit','Paneer bhurji with roti','Overnight oats with nuts','Vegetable dosa with sambar','Paneer and vegetable wrap','Curd bowl with fruit and seeds']
-      },
-      lunch: {
-        value: ['Dal, rice and vegetables','Rajma with rice','Chana with roti and salad','Khichdi with curd','Sambar rice with vegetables','Moong dal with roti','Chole, rice and cucumber'],
-        flexible: ['Paneer, roti and vegetables','Rajma rice and a curd side','Paneer and vegetable rice bowl','Dal, roti and curd','Paneer bhurji and roti','Chickpea salad with rice','Mixed bean and paneer wrap']
-      },
-      dinner: {
-        value: ['Moong dal khichdi with vegetables','Dal and vegetable roti','Chana masala and rice','Vegetable daliya with curd','Rajma and roti','Dal soup and roti','Vegetable pulao with curd'],
-        flexible: ['Paneer stir-fry with roti','Dal, rice and curd','Paneer tikka and vegetables','Chickpea and paneer bowl','Vegetable pulao and raita','Paneer and vegetable wrap','Mixed bean curry and roti']
-      }
+    vegetarian:{
+      value:[
+        ['Vegetable poha with curd','Rajma, rice and cucumber','Moong dal, roti and spinach'],
+        ['Besan chilla with tomato','Lemon rice with curd and carrots','Masoor dal and vegetable roti'],
+        ['Oats with milk and banana','Chana, roti and salad','Vegetable moong dal khichdi'],
+        ['Idli with sambar','Cabbage roti rolls and curd','Rajma rice with carrots'],
+        ['Dalia with milk and apple','Toor dal, rice and greens','Chole, roti and tomato salad'],
+        ['Peanut upma with vegetables','Moong dal, roti and okra','Vegetable rice with cucumber raita'],
+        ['Curd and fruit with oats','Rajma and vegetable roti','Chickpea pulao with salad']
+      ],
+      flexible:[
+        ['Paneer and vegetable sandwich','Rajma rice with salad','Moong dal and spinach roti','Tofu and peppers with millet'],
+        ['Oats with curd and berries','Chickpea salad with millet','Tofu vegetable stir-fry and rice','Masoor dal and pumpkin roti'],
+        ['Paneer bhurji with roti','Lemon rice with chickpeas and greens','Masoor dal with vegetable millet','Tofu and broccoli noodles'],
+        ['Vegetable dosa with sambar','Tofu and cucumber roti wrap','Rajma rice and cabbage','Chickpea quinoa salad'],
+        ['Peanut poha with peas','Dal, rice and carrot salad','Paneer tikka with vegetables and roti','Rajma and millet bowl'],
+        ['Besan chilla with mint chutney','Tofu and vegetable rice bowl','Roti with curd and pumpkin','Paneer and spinach with millet'],
+        ['Fruit and milk with oats','Moong dal, roti and okra','Chana rice with salad','Chickpeas and mixed peppers with quinoa']
+      ]
     },
-    eggs: {
-      breakfast: {
-        value: ['Boiled eggs, toast and fruit','Egg bhurji with roti','Oats with milk and eggs','Vegetable omelette and toast','Egg and tomato sandwich','Boiled eggs and poha','Egg bhurji and roti'],
-        flexible: ['Vegetable omelette and toast','Egg wrap with vegetables','Scrambled eggs and oats','Egg and paneer sandwich','Egg bhurji with wholegrain roti','Egg and curd breakfast bowl','Egg and vegetable toast']
-      },
-      lunch: {
-        value: ['Egg curry with rice','Dal, rice and vegetables','Egg bhurji with roti','Rajma rice and salad','Chana with rice','Egg and vegetable khichdi','Egg curry with roti'],
-        flexible: ['Egg curry with roti and vegetables','Paneer and vegetable rice bowl','Egg and vegetable wrap','Dal, rice and curd','Egg salad sandwich','Paneer, roti and salad','Egg fried rice with vegetables']
-      },
-      dinner: {
-        value: ['Egg curry and roti','Vegetable khichdi with eggs','Dal and rice','Egg bhurji with roti','Vegetable pulao and egg','Chana masala and rice','Egg and vegetable rice'],
-        flexible: ['Vegetable egg stir-fry and roti','Paneer with rice and vegetables','Egg and vegetable wrap','Egg curry and rice','Paneer bhurji and roti','Omelette and vegetables','Mixed bean and egg bowl']
-      }
+    eggs:{
+      value:[
+        ['Boiled eggs, toast and fruit','Dal, rice and greens','Chana masala with roti'],
+        ['Vegetable poha and curd','Egg curry with rice','Rajma and vegetable roti'],
+        ['Besan chilla with tomato','Moong dal khichdi and greens','Egg bhurji and roti'],
+        ['Vegetable omelette and toast','Rajma rice and cucumber','Roti with curd and cabbage'],
+        ['Milk oats with banana','Chana and spinach roti','Egg curry with vegetable rice'],
+        ['Peanut upma with vegetables','Egg and tomato roti roll','Dal, rice and okra'],
+        ['Idli with sambar','Vegetable pulao with raita','Egg and cabbage stir-fry with roti']
+      ],
+      flexible:[
+        ['Vegetable omelette with toast','Rajma rice and carrot salad','Tofu and spinach with roti','Paneer and peppers with millet'],
+        ['Oats with milk and fruit','Egg rice bowl with vegetables','Chickpea and cucumber roti wrap','Tofu and broccoli noodles'],
+        ['Besan chilla and mint chutney','Spinach and curd roti wrap','Egg curry and rice','Egg and vegetable quinoa bowl'],
+        ['Egg bhurji with roti','Chana rice with tomato salad','Moong dal with vegetable millet','Paneer and zucchini with quinoa'],
+        ['Curd, fruit and seeds','Dal, roti and greens','Tofu and vegetable rice','Rajma with millet and salad'],
+        ['Egg and tomato sandwich','Tofu, rice and green beans','Rajma and spinach roti','Chickpeas and roasted vegetable quinoa'],
+        ['Vegetable dosa with sambar','Egg salad roti roll','Paneer and vegetable rice bowl','Rajma and pumpkin millet bowl']
+      ]
     },
-    vegan: {
-      breakfast: {
-        value: ['Vegetable poha and fruit','Oats with water and banana','Besan chilla and tomato','Vegetable upma','Dalia with fruit','Idli with sambar','Peanut-butter toast and fruit'],
-        flexible: ['Oats with fortified soy drink and berries','Tofu scramble and toast','Overnight soy oats and fruit','Chickpea pancakes with vegetables','Soy curd with fruit and oats','Tofu breakfast wrap','Peanut-butter oats and fruit']
-      },
-      lunch: {
-        value: ['Dal, rice and vegetables','Chana and rice','Rajma with rice','Moong dal khichdi','Chole with roti','Sambar rice and vegetables','Mixed lentils and roti'],
-        flexible: ['Tofu rice bowl and vegetables','Chickpea and quinoa bowl','Tofu and vegetable wrap','Rajma rice with salad','Lentil and roasted vegetable bowl','Tofu stir-fry and rice','Chickpea salad and roti']
-      },
-      dinner: {
-        value: ['Vegetable and dal khichdi','Chana with roti','Rajma rice and vegetables','Moong dal and roti','Sambar and idli','Vegetable pulao with chana','Lentil soup and roti'],
-        flexible: ['Tofu and vegetables with roti','Chickpea and rice bowl','Lentil pasta and vegetables','Tofu stir-fry with rice','Rajma and vegetable wrap','Tofu vegetable curry and roti','Mixed bean bowl']
-      }
+    vegan:{
+      value:[
+        ['Peanut poha with vegetables','Dal, rice and greens','Chana with cabbage and roti'],
+        ['Oats with banana and peanuts','Chole, roti and salad','Moong dal khichdi with carrots'],
+        ['Besan chilla with tomato','Rajma rice with salad','Masoor dal and spinach roti'],
+        ['Vegetable upma with peanuts','Moong dal, roti and okra','Rajma and vegetable rice'],
+        ['Dalia with fruit and peanuts','Chana rice with cucumber','Toor dal, roti and cabbage'],
+        ['Idli with sambar','Rajma, spinach and roti','Chickpea pulao with carrots'],
+        ['Moong dal chilla and chutney','Soy chunks with vegetable rice','Chole and tomato roti']
+      ],
+      flexible:[
+        ['Tofu scramble and toast','Chickpea quinoa bowl','Masoor dal and spinach roti','Rajma with vegetable millet'],
+        ['Oats with peanuts and banana','Tofu and vegetable rice bowl','Chana masala with roti','Moong dal and pumpkin with millet'],
+        ['Besan chilla and vegetables','Rajma rice with salad','Tofu and greens with roti','Tofu and pepper noodles'],
+        ['Vegetable dosa with sambar','Peanut and cabbage roti roll','Chickpeas with lemon rice','Rajma quinoa salad'],
+        ['Oats with fruit and pumpkin seeds','Dal, roti and okra','Rajma with carrot rice','Chickpeas with roasted squash and millet'],
+        ['Peanut poha with peas','Chana and vegetable roti','Rajma with vegetable rice','Lentils, carrots and quinoa'],
+        ['Moong dal chilla with mint','Rajma and cucumber rice bowl','Chickpeas and spinach with roti','Peanut and pumpkin millet bowl']
+      ]
     },
-    mixed: {
-      breakfast: {
-        value: ['Eggs, toast and banana','Vegetable poha with eggs','Egg bhurji and roti','Oats and boiled eggs','Egg and vegetable sandwich','Idli, sambar and eggs','Vegetable omelette and toast'],
-        flexible: ['Egg and paneer breakfast wrap','Scrambled eggs and oats','Egg sandwich and fruit','Vegetable omelette with toast','Egg and curd bowl','Oats with milk and eggs','Egg and vegetable roti wrap']
-      },
-      lunch: {
-        value: ['Dal, rice and vegetables','Egg curry and roti','Chana and rice','Chicken curry and rice','Rajma with rice','Egg bhurji and roti','Dal and roti'],
-        flexible: ['Chicken and vegetable rice bowl','Fish curry and rice','Chicken roti wrap','Egg and vegetable rice','Chicken and chickpea salad','Paneer, roti and vegetables','Fish and vegetable rice']
-      },
-      dinner: {
-        value: ['Egg curry and rice','Dal with vegetables and roti','Chicken and rice','Rajma and roti','Vegetable khichdi and egg','Chana curry and rice','Egg bhurji with roti'],
-        flexible: ['Chicken stir-fry with vegetables','Fish, rice and vegetables','Chicken and vegetable roti wrap','Egg curry and rice','Chicken with roti and vegetables','Fish curry and rice','Chicken and bean bowl']
-      }
+    mixed:{
+      value:[
+        ['Eggs, toast and banana','Dal rice with cabbage','Chicken and vegetable roti'],
+        ['Poha with peanuts and peas','Egg curry and rice','Rajma and spinach roti'],
+        ['Oats with milk and fruit','Chicken with roti and cucumber','Moong dal khichdi with carrots'],
+        ['Egg bhurji and roti','Chickpea rice and greens','Dal soup with vegetable toast'],
+        ['Idli with sambar','Rajma and cabbage roti','Egg curry with vegetable rice'],
+        ['Curd with fruit and oats','Egg and vegetable roti roll','Chana masala with rice'],
+        ['Besan chilla with tomato','Dal, roti and spinach','Chicken rice with vegetables']
+      ],
+      flexible:[
+        ['Egg and tomato sandwich','Chicken and vegetable rice bowl','Dal, roti and greens','Fish curry and millet'],
+        ['Oats with milk and banana','Fish curry and rice','Chickpea and salad roti roll','Chicken with peppers and quinoa'],
+        ['Vegetable omelette with toast','Rajma rice with salad','Chicken and spinach roti','Tofu vegetable noodles'],
+        ['Paneer and vegetable roti wrap','Dal and vegetable rice','Fish with greens and millet','Chicken with roasted vegetables and quinoa'],
+        ['Peanut poha with vegetables','Chicken roti roll with cabbage','Egg curry with rice','Tofu and spinach with quinoa'],
+        ['Curd bowl with fruit and seeds','Chickpea and cucumber roti','Fish with lemon rice','Chicken and vegetable millet bowl'],
+        ['Moong dal chilla with mint','Egg salad and rice','Tofu and spinach roti','Fish and vegetable quinoa bowl']
+      ]
     }
   };
 
@@ -188,8 +243,6 @@
     return full[index%full.length];
   }
 
-  const canonical = a => JSON.stringify(a);
-
   function build(raw) {
     const base = legacy.build(raw);
     const result = {
@@ -218,6 +271,7 @@
     }
     if (base.training.status==='draft') {
       result.workout.status='example';
+      result.workout.level=levels[a.experience];
       const level=a.experience==='new'?0:a.experience==='some'?1:2;
       const physical=a.activity==='physical';
       const focus=trainingFoci[a.goal];
@@ -260,13 +314,13 @@
         const [title,patterns] = structure(resistanceCount,resistanceIndex++,a.goal);
         const selected=patterns.slice(0,maxEx);
         const exercises=selected.map((pattern,slot) => {
-          const item=exerciseLibrary[a.equipment][pattern];
-          const name=item[level];
+          const id=exerciseLibrary[a.equipment][pattern][level];
+          const [name,technique,easier]=moves[id];
           const actualSets=(a.minutes<=20 || (physical && slot>1))?Math.min(sets,2):sets;
-          const note=pattern==='pull' && a.equipment==='bodyweight'?
-            'This is shoulder-blade practice, not equivalent to loaded back training.':null;
-          return {pattern,name,sets:actualSets,repetitions:pattern==='trunk'?
-            'Comfortable controlled practice':reps,restSeconds:restSec,note};
+          const note=['blades','wallSlide','prone'].includes(id)?
+            'Shoulder-blade practice does not replace a loaded row.':null;
+          return {pattern,name,technique,easier,sets:actualSets,
+            repetitions:practice[id]||reps,restSeconds:restSec,note};
         });
         return {
           kind:'resistance',
@@ -291,16 +345,12 @@
       const budgetTier=value?'value':'flexible';
       const quick=a.prep==='10'||a.prep==='20';
       result.food.guidance='Illustrative meal ideas only. These are not portion prescriptions, allergy-clearance statements, calorie targets, or a guarantee of daily prices. '+(quick?'Short-prep choices may require safe batch cooking or prepared ingredients in advance. ':'')+(value?'Value-oriented staples selected, but local food costs must still be checked.':moreFlexible?'Higher-flexibility examples selected; higher budgets do not require eating more.':'');
+      const week=foodIdeas[a.diet][budgetTier];
+      const firstRow={'10':0,'20':2,'40':3,flexible:1}[a.prep];
       result.food.days=safeDays.map((day,index) => {
-        const menu=foodIdeas[a.diet];
-        const options={};
-        for (const slot of ['breakfast','lunch','dinner']) {
-          const values=menu[slot][budgetTier];
-          const offset=quick && a.prep==='10'?0:quick?2:a.prep==='40'?3:1;
-          const varietyOffset=moreFlexible?(slot==='breakfast'?1:slot==='lunch'?2:3):0;
-          options[slot]=values[(index+offset+varietyOffset)%values.length];
-        }
-        return {day,...options,prepNote:quick?'Use pre-prepared ingredients if cooking would exceed the available time.':'Allow time to prepare ingredients safely.'};
+        const [breakfast,lunch,standard,alternative]=week[(index+firstRow)%7];
+        const dinner=moreFlexible?alternative:standard;
+        return {day,breakfast,lunch,dinner,prepNote:quick?'Use pre-prepared ingredients if cooking would exceed the available time.':'Allow time to prepare ingredients safely.'};
       });
       result.diagnostics.fieldsUsed.push('diet','prep','budget','allergyStatus','allergies','avoid');
     } else {

@@ -73,6 +73,9 @@ function view(change){
   return container;
 }
 const good=view({});
+assert(good.innerHTML.includes('Advanced'));
+assert(view({experience:'new'}).innerHTML.includes('Beginner'));
+assert(view({experience:'some'}).innerHTML.includes('Intermediate'));
 assert(good.innerHTML.includes('Download draft PDF'));
 assert(good.innerHTML.includes('Four-week practice outline'));
 assert(good.innerHTML.includes('Shopping, preparation and food choices'));

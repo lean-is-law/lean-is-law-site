@@ -165,7 +165,7 @@
     w.notice(approved?'Your personal plan is based on the answers you supplied. Use the guidance safely and seek professional help for injuries, pain or medical concerns.':'Development copy only. This is not a reviewed fitness or nutrition prescription. No payment or one-use entitlement is attached.');
     w.heading('Your starting profile');
     [
-      ['Goal',p.goal],['Equipment',p.equipment],['Experience',p.experience],
+      ['Goal',p.goal],['Equipment',p.equipment],['Experience',model.workout.level||p.experience],
       ['Time available',p.days+' days x '+p.minutes+' min'],['Eating pattern',p.diet],
       ['Food preparation',p.prep==='flexible'?'Flexible':p.prep+' min'],
       ['Example budget',p.budget==null?'Not provided':'Rs. '+p.budget+' per day'],
@@ -200,11 +200,12 @@
       w.lines('Warm-up '+day.warmUpMinutes+' min; up to '+day.availableMinutes+
         ' min available.',{size:9.3,color:gray,after:11});
       day.exercises.forEach((ex,i)=>{
-        w.enough(65);
+        w.enough(model.workout.level?115:65);
         w.lines((i+1)+'. '+ex.name,{size:10.7,bold:true,leading:15,after:3});
         w.lines(ex.sets+' sets x '+ex.repetitions+'; '+ex.restSeconds+
           ' sec rest.',{size:9.4,color:red,leading:13,after:3});
         if(ex.technique)w.lines('How: '+ex.technique,{size:9.1,leading:13,after:3});
+        if(model.workout.level&&ex.note)w.lines(ex.note,{size:9.1,leading:13,after:3});
         if(ex.easier)w.lines('Easier option: '+ex.easier,{size:9,color:gray,leading:13,after:9});
       });
       w.rule(w.y);w.y+=14;

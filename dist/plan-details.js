@@ -10,49 +10,11 @@
   else root.LeanPlanDetails=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function() {
   'use strict';
-  const version='2026-12-08-experimental.1';
-  const cues={
-    bodyweight:{
-      squat:'Use a stable support if needed. Stand and sit with control, keeping your feet planted and range comfortable.',
-      hinge:'Move your hips back gently, keep your spine comfortable, and return to standing without forcing the range.',
-      push:'Use a stable wall or incline. Keep elbows comfortably angled and move through a controlled range.',
-      pull:'Focus on shoulder-blade control and steady breathing. This practice is not a substitute for loaded pulling.',
-      trunk:'Move slowly and keep the torso steady. Stop before position or breathing becomes difficult.',
-      lunge:'Hold a steady support if needed and keep each step comfortable and balanced.',
-      carry:'Maintain an upright posture and a comfortable pace. Stop if balance feels uncertain.'
-    },
-    dumbbells:{
-      squat:'Start with a manageable weight. Keep feet stable and lower through a comfortable range.',
-      hinge:'Move hips back and keep weights close. Use a controlled tempo; avoid forcing depth.',
-      push:'Press with control while wrists stay comfortable. Make sure the floor setup is stable.',
-      pull:'Support yourself securely and bring the dumbbell towards your hip without twisting the torso.',
-      trunk:'Keep the torso steady and use a light load, or perform the movement without weight.',
-      lunge:'Take a controlled step with a comfortable stance. Use support or no weights if balance is uncertain.',
-      carry:'Stand tall and walk slowly with room to turn safely. Start light.'
-    },
-    gym:{
-      squat:'Adjust the seat or setup to your proportions and stay within a comfortable range. Ask staff to check setup.',
-      hinge:'Learn a comfortable hip-hinge pattern before loading. Keep the load close and avoid jerking.',
-      push:'Set the seat and handles so pressing feels comfortable. Use a controlled return.',
-      pull:'Set the seat and cable path comfortably. Pull with a steady torso rather than swinging.',
-      trunk:'Use light resistance and steady breathing. Avoid twisting under heavy load.',
-      lunge:'Use a stable step or support. Keep motion controlled and avoid chasing depth.',
-      carry:'Pick a manageable weight with a clear walking path. Set it down safely if grip tires.'
-    }
-  };
-  const easier={
-    squat:'Use a chair or stable support and reduce the depth.',
-    hinge:'Rehearse the motion without weight.',
-    push:'Use a wall or lighter press variation.',
-    pull:'Use lighter resistance or practise shoulder-blade movement.',
-    trunk:'Shorten the hold or movement range.',
-    lunge:'Hold a support and reduce step depth.',
-    carry:'Shorten the distance or use less weight.'
-  };
+  const version='2026-12-16-review.2';
   const readiness={
-    new:'Focus on learning movements comfortably. Do not increase load just to reach a number.',
-    some:'Use steady, repeatable technique before considering a small change in difficulty.',
-    regular:'Keep reps controlled and allow recovery. Avoid increasing multiple variables at once.'
+    new:'Beginner. Start with stable, supported movements. Leave dumbbells aside while learning. Ask for guidance before using any machine.',
+    some:'Intermediate. Use manageable resistance only for familiar movements. Try the easier option if control or balance changes.',
+    regular:'Advanced. Only use technical lifts you have learned with a qualified coach. Choose the easier exercise whenever the setup, supervision or technique is uncertain.'
   };
   const goalNotes={
     muscle:'The examples emphasise repeatable resistance-training patterns. This is not a muscle-gain guarantee.',
@@ -74,7 +36,7 @@
     vegan:{
       protein:'Dal, chickpeas, rajma, tofu, soy foods and other legumes, as appropriate.',
       staples:'Pulses, beans, tofu or soy foods, rice or roti, oats, vegetables and fruit.',
-      swaps:'Use soy or lentil alternatives in place of dairy and eggs; check packaged ingredients.'
+      swaps:'Choose plant-only breads, wraps and prepared foods. Check for milk, ghee, eggs and other animal ingredients.'
     },
     mixed:{
       protein:'Dal, chickpeas, eggs, poultry or fish, as preferred and appropriate.',
@@ -116,12 +78,12 @@
     if (budget===null || budget===undefined) return 'No daily food budget entered. Meal examples are not priced.';
     if (budget<200) return 'Lower-budget staples were prioritised, but costs vary by city, season and serving size; no price guarantee.';
     if (budget<300) return 'This budget is recorded, but the ingredients are not costed or guaranteed affordable.';
-    return 'A higher sample budget selects more varied examples; it does not mean larger portions are required.';
+    return 'This budget selects an alternative dinner. Local prices vary and portion sizes are not specified.';
   }
   function foodNote(food,profile) {
     return {
       kind:'ideas-not-diet',
-      variety:'Try to include a variety of vegetables, fruits, grains and appropriate protein sources across the week. Exact portions require individual assessment.',
+      variety:'Vary the main ingredients across breakfast, lunch and dinner. Include different vegetables, fruits, grains and protein sources. Exact portions require individual assessment.',
       protein:foodSources[profile.diet].protein,
       staples:foodSources[profile.diet].staples,
       swaps:foodSources[profile.diet].swaps,
@@ -146,18 +108,7 @@
     };
     if (model.status!=='draft' || !model.profile) return model;
     const p=model.profile;
-    if (model.workout.status==='example' && cues[p.equipment]) {
-      model.workout.schedule=(model.workout.schedule||[]).map(day=>{
-        if(day.kind!=='resistance') return {...day,exercises:[]};
-        return {...day,exercises:(day.exercises||[]).map(exercise=>{
-          const type=exercise.pattern;
-          return {
-            ...exercise,
-            technique:cues[p.equipment][type]||'Move comfortably and ask for a technique check.',
-            easier:easier[type]||'Use a less demanding variation when needed.'
-          };
-        })};
-      });
+    if (model.workout.status==='example') {
       model.details.exerciseGuidance={
         startingLevel:readiness[p.experience],
         focus:goalNotes[p.goal],
