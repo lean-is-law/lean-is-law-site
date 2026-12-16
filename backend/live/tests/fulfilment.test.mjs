@@ -123,6 +123,7 @@ test('tab closed: signed webhook alone saves one checkout snapshot and mails ide
   assert.equal((await t.webhook()).status,200);assert.equal((await (await t.webhook()).json()).duplicate,true);
   assert.equal((await t.webhook('order.paid','evt_order_paid02')).status,200);
   assert.equal(t.plan(),snapshot);assert.equal(t.state.mail.length,1);
+  assert.equal(t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
   const email=t.state.mail[0];assert.match(email.subject,/^\[TEST\]/);assert.equal(email.to,'buyer@example.com');
   const bytes=email.attachments[0];assert.deepEqual(bytes,Buffer.from(Pdf.exportDocument(JSON.parse(snapshot))));
   const pdf=bytes.toString('latin1'),pages=(pdf.match(/\/Type \/Page /g)||[]).length;
@@ -144,6 +145,7 @@ for(const sequence of ['browser-first','webhook-first','concurrent']){
     const restored=await (await t.request('/api/plans/me',{headers:{Authorization:'Bearer '+proof.access_token}})).json();
     assert.equal((await (await t.verify()).json()).access_token,proof.access_token);
     assert.equal(JSON.stringify(restored.plan),t.plan());assert.equal(t.state.mail.length,1);
+    assert.equal(t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
     assert(!t.state.mail[0].body.includes(proof.access_token));
   });
 }
@@ -224,7 +226,9 @@ test('seven-day cleanup runs during credential outages and preserves purchased p
     const snapshot=()=>t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json;
     const calls=t.state.providerCalls.length;
     delete t.env.RAZORPAY_WEBHOOK_SECRET;
-    t.state.now+=7*86400000-1;await t.tick();assert(snapshot());
+    t.state.now+=7*86400000-1;await t.tick();
+    if(t===unpaid)assert(snapshot());
+    else{assert.equal(snapshot(),null);assert.equal(t.plan(),original);}
     t.state.now++;await t.tick();await t.tick();
     assert.equal(t.state.providerCalls.length,calls);
     if(t===unpaid)assert.equal(snapshot(),null);
@@ -302,6 +306,24 @@ test('browser recovers the same PDF and code with one charge and email, lost res
 test('unrelated capture is acknowledged without fulfilment',async()=>{
   const t=setup();assert.equal((await t.webhook()).status,200);
   assert(!t.plan());assert(!t.state.providerCalls.length);
+});
+test('a failed save retains the temporary plan until the same order can be completed',async()=>{
+  const t=setup();await t.start();
+  const pending=()=>t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json;
+  const snapshot=pending();assert(snapshot);
+  t.db.db.exec("CREATE TRIGGER fail_save BEFORE INSERT ON live_plans BEGIN SELECT RAISE(ABORT,'write failed'); END");
+  assert.equal((await t.webhook()).status,503);
+  assert.equal(pending(),snapshot);assert(!t.plan());assert.equal(t.state.mail.length,0);
+  t.db.db.exec('DROP TRIGGER fail_save');
+  assert.equal((await t.webhook()).status,200);
+  assert.equal(t.plan(),snapshot);assert.equal(pending(),null);assert.equal(t.state.mail.length,1);
+});
+test('interrupted checkout releases its temporary copy during scheduled recovery',async()=>{
+  const t=setup();await t.start();await t.verify();
+  const snapshot=t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json;
+  assert(snapshot);await t.tick();
+  assert.equal(t.plan(),snapshot);
+  assert.equal(t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
 });
 test('a pre-migration verified order can finalize against its original profile digest',async()=>{
   const t=setup();await t.start();

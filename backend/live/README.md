@@ -205,6 +205,10 @@ The same code runs on the fixed payments-test hostname with a distinct PAYTEST_D
 test Razorpay keys and a designated test inbox. Each page of its PDF contains the test order reference.
 On both deployments the worker snapshots the reduced plan at checkout. Signed captures, the browser
 and scheduled reconciliation use that snapshot. Pending unpaid snapshots expire after seven days.
+For new paid orders, saving the final plan and clearing the matching temporary copy happen
+in a single D1 batch. An interrupted write retains the draft for a retry. The saved plan is
+structured data. The PDF writer renders the email attachment and downloads from this data.
+Existing saved purchases keep their original choices when future templates change.
 The first scheduled run after expiry clears the unpaid snapshot even when payment credentials
 are unavailable. The order record still retains the email address and profile digest. This
 is a snapshot cleanup, not an erasure of the entire order. The privacy wording awaits review.

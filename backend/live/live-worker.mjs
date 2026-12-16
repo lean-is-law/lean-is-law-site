@@ -246,19 +246,28 @@ function markPaid(env,orderId,paymentId,now,tokenHash=null){
     'AND amount_paise=? AND currency=? AND NOT EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?)'
   ).bind(paymentId,now,tokenHash,orderId,paymentId,tokenHash,tokenHash,AMOUNT_PAISE,CURRENCY,paymentId);
 }
-function insertPlan(env,orderId,paymentId,now){
-  return env.DB.prepare(
+function planWrites(env,orderId,paymentId,now){
+  const save=env.DB.prepare(
     'INSERT INTO live_plans(order_id,plan_json,created_at) SELECT order_id,pending_plan_json,? '+
     'FROM live_orders WHERE order_id=? AND payment_id=? AND pending_plan_json IS NOT NULL '+
     'AND paid_at IS NOT NULL AND revoked_at IS NULL '+
     'AND NOT EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?) ON CONFLICT(order_id) DO NOTHING'
   ).bind(now,orderId,paymentId,paymentId);
+  // Both statements run in one batch. Release the checkout copy only when
+  // the immutable plan for this paid order contains the identical snapshot.
+  const release=env.DB.prepare(
+    'UPDATE live_orders SET pending_plan_json=NULL WHERE order_id=? AND payment_id=? '+
+    'AND paid_at IS NOT NULL AND revoked_at IS NULL AND pending_plan_json IS NOT NULL '+
+    'AND EXISTS (SELECT 1 FROM live_plans p WHERE p.order_id=live_orders.order_id '+
+    'AND p.plan_json=live_orders.pending_plan_json)'
+  ).bind(orderId,paymentId);
+  return [save,release];
 }
 async function fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId){
   const payment=await razorpay(env,fetcher,'GET','payments/'+encodeURIComponent(paymentId));
   if(payment.id!==paymentId||!eligibleCapture(payment,orderId,env))return false;
   const now=clock();
-  const [paid]=await env.DB.batch([markPaid(env,orderId,paymentId,now),insertPlan(env,orderId,paymentId,now)]);
+  const [paid]=await env.DB.batch([markPaid(env,orderId,paymentId,now),...planWrites(env,orderId,paymentId,now)]);
   if(!paid.meta.changes)return false;
   const plan=await readPlan(env,orderId);
   if(!plan)return false;
@@ -524,7 +533,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
             'AND pending_plan_json IS NULL AND token_hash=? AND revoked_at IS NULL')
             .bind(JSON.stringify(savedModel(model,env,access.order.order_id)),access.order.order_id,access.hash).run();
         }
-        await insertPlan(env,access.order.order_id,access.order.payment_id,clock()).run();
+        await env.DB.batch(planWrites(env,access.order.order_id,access.order.payment_id,clock()));
         const persisted=await readPlan(env,access.order.order_id);
         return persisted?ok({ok:true,plan:persisted,
           emailDelivery:await emailSavedOrder(env,fetcher,cryptoAPI,clock,access.order.order_id,persisted)
@@ -566,7 +575,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     const unfinished=await env.DB.prepare('SELECT order_id,payment_id FROM live_orders o WHERE paid_at IS NOT NULL '+
       'AND revoked_at IS NULL AND pending_plan_json IS NOT NULL AND NOT EXISTS '+
       '(SELECT 1 FROM live_plans p WHERE p.order_id=o.order_id) LIMIT 20').all();
-    for(const row of unfinished.results)await insertPlan(env,row.order_id,row.payment_id,now).run();
+    for(const row of unfinished.results)await env.DB.batch(planWrites(env,row.order_id,row.payment_id,now));
     if(!mailReady(env))return;
     const pending=await env.DB.prepare('SELECT o.order_id,p.plan_json FROM live_orders o JOIN live_plans p '+
       'ON p.order_id=o.order_id WHERE o.revoked_at IS NULL AND o.email_sent_at IS NULL '+
