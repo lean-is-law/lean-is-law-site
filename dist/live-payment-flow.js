@@ -169,7 +169,7 @@
     const back=q(current.target,'#back-to-profile');if(back)back.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
-      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token});
+      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true});
       if(session!==current)return;
       if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
@@ -243,14 +243,15 @@
     target.innerHTML='<div class="v1-layout">'+
       '<div class="v1-hero"><p class="v1-kicker">LEAN IS LAW / SECURE PAYMENT</p>'+
       '<h2 tabindex="-1" data-outline-heading>Your plan, after one verified purchase.</h2>'+
-      '<p>One-time payment: ₹99. Your personal plan is generated after verified payment.</p></div>'+
+      '<p>₹99 once for one workout and meal plan PDF. No subscription. Check your answers now. A different plan requires a new purchase.</p></div>'+
       '<section class="v1-part"><h3>Your checkout details</h3>'+
       '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(answers.goal)+'</span>'+
       '<span><strong>Equipment:</strong> '+safe(answers.equipment)+'</span>'+
       '<span><strong>Days:</strong> '+safe(answers.days)+'</span>'+
       '<span><strong>Diet:</strong> '+safe(answers.diet)+'</span></div>'+
-      (eligible?'<p>The server will check these answers again before creating an order. ₹99 is your full checkout total, with no extra processing charges.</p>'+
-      '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for purchase support</label>'+
+      (eligible?'<p>₹99 is your final total. We prepare your plan before payment and release it after payment verification. Meal ideas do not include calorie targets or portion sizes.</p>'+
+      '<p>No change-of-mind refunds after correct delivery. You can still report a missing, late or faulty plan or a duplicate charge. Your legal rights remain protected.</p>'+
+      '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for your PDF and support</label>'+
       '<input id="lean-checkout-email" type="email" inputmode="email" autocomplete="email" required data-pay-email maxlength="254" placeholder="you@example.com" '+
       'style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
       '<label for="lean-checkout-email-confirm" style="display:block;margin:12px 0 8px;font-weight:700">Confirm email</label>'+
@@ -258,8 +259,9 @@
       'placeholder="Enter your email again" style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
       '<p>Your purchased PDF will be emailed here as an attachment after verified payment. '+
       'Make sure this inbox belongs to you. We will also show your download immediately. No marketing emails.</p>'+
-      '<label style="display:block;margin:20px 0"><input type="checkbox" data-pay-consent> '+
-      'I have read the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
+      '<p>Starting checkout sends your answers and email to Lean is Law. If you do not pay, the draft is scheduled for deletion after seven days. Your email, order reference and a digital fingerprint of your answers remain for payment checks and support.</p>'+
+      '<label style="display:block;margin:20px 0"><input type="checkbox" autocomplete="off" data-pay-consent> '+
+      'I am aged 18–64 and in India. I consent to Lean is Law using my answers and email to check eligibility, prepare and deliver my plan, and support my order. I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
       '<a href="/refund-policy.html" target="_blank" rel="noopener">Refund Policy</a>.</label>'+
       '<div data-pay-turnstile></div>'+

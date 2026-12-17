@@ -458,6 +458,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
         if(isTest(env)&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'use_configured_test_inbox');
         if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
+        if(input.consent!==true)return no(400,'consent_required');
         orderStage='challenge_unavailable';
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');

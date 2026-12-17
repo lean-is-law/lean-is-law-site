@@ -54,7 +54,7 @@ function setup(){
     'https://'+hostname+path,{...options,headers:{Origin:env.PUBLIC_ORIGIN,'content-type':'application/json',
       'cf-connecting-ip':'203.0.113.8',...options.headers}}),config);
   const post=(path,body,token)=>request(path,{method:'POST',body:JSON.stringify(body),headers:token?{Authorization:'Bearer '+token}:{}});
-  const start=()=>post('/api/orders',{answers,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+  const start=()=>post('/api/orders',{answers,consent:true,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
   const verify=()=>post('/api/orders/verify',{razorpay_payment_id:pay,razorpay_order_id:order,
     razorpay_signature:hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET)});
   const finalize=token=>post('/api/plans/finalize',{answers},token);
@@ -105,7 +105,17 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
   assert.equal((await email.start()).status,503);
   assert.equal(email.state.providerCalls.length,0);
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
-  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},consent:true,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+});
+test('order creation requires affirmative consent before provider calls or storage',async()=>{
+  const t=setup();
+  for(const consent of [undefined,false,'true',1,null]){
+    const r=await t.post('/api/orders',{answers,consent,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+    assert.equal(r.status,400);
+    assert.equal((await r.json()).error,'consent_required');
+  }
+  assert.equal(t.state.providerCalls.length,0);
+  assert.equal(t.db.prepare('SELECT count(*) AS n FROM live_orders').first().n,0);
 });
 test('order failures in test mode identify the failed step without revealing provider or buyer data',async()=>{
   for(const [status,reason] of [[401,'razorpay_auth_failed'],[403,'razorpay_access_denied'],
@@ -294,8 +304,10 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   }});
   window.LeanPurchaseLive.start(element('result'),answers);
   assert(element('result').innerHTML.includes('data-pay-email'));
-  element('[data-pay-consent]').checked=true;
   element('[data-pay-email]').value=element('[data-pay-email-confirm]').value=t.env.TEST_RECIPIENT_EMAIL;
+  await element('[data-pay-pay]').click();
+  assert.equal(calls.length,0);
+  element('[data-pay-consent]').checked=true;
   await element('[data-pay-pay]').click();
   assert.equal(checkout.key,t.env.RAZORPAY_KEY_ID);assert.equal(checkout.amount,9900);
   await checkout.handler({razorpay_payment_id:pay,razorpay_order_id:order,
