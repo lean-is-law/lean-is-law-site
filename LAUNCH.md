@@ -43,7 +43,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
    **If Razorpay rejects the test login**, run `& '..\Tools\node.exe' '.\scripts\check-test-keys.mjs'` in PowerShell from the checkout folder on the Windows machine with the project tools. At the first prompt paste the test ID, check for asterisks and press Enter. At the second prompt do the same for the matching secret. A read-only request checks the pair with Razorpay. Only a successful check updates both Cloudflare test keys together. The tool never creates an order. Keep the secret out of screenshots and chat.
 
-5. In Razorpay **Test Mode → Account & Settings → Webhooks**, add this URL with the same **test webhook secret**. Enable `payment.captured`, `order.paid`, `refund.processed`, `payment.refunded` and `payment.dispute.created`. Confirm the webhook is enabled and payments are set to capture. The URL is `https://leanislaw-payments-test.therealaarkay.workers.dev/api/webhooks/razorpay`.
+5. In Razorpay **Test Mode → Account & Settings → Webhooks**, add this URL with the same **test webhook secret**. Enable `payment.captured`, `order.paid`, `refund.processed` and `payment.dispute.created`. The service also accepts `payment.refunded` if offered. Check for `refund.processed` during step 9. Confirm the webhook is enabled and payments are set to capture. The URL is `https://leanislaw-payments-test.therealaarkay.workers.dev/api/webhooks/razorpay`.
 
 6. Open [test status](https://leanislaw-payments-test.therealaarkay.workers.dev/api/status). Look for `"mode":"test"`, `"checkoutReady":true` and an empty `missingGates` list. A missing `DB_SCHEMA` means the binding or migrations need checking. Open [staging checkout](https://leanislaw-staging.therealaarkay.workers.dev/live-checkout.html) and look for **TEST MODE: no real money**. Check the final response header with the following command. In your browser, press F12 and check **Console** for CSP errors when the challenge, checkout window and recovery page open.
 
@@ -60,9 +60,21 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
 9. Open [staging recovery](https://leanislaw-staging.therealaarkay.workers.dev/live-recover.html), paste the first purchase’s code and download the same plan. Issue a **partial test refund** in Razorpay and retry recovery after webhook delivery. It should still work. Refund the rest and retry after the processed event. The same code should now be refused. Record both order references and results privately.
 
+### Retest after the December checkout update
+
+With the existing test settings and databases, run these commands from the reviewed project root. They update only the test site and test payment service. Publish the site first because the new payment service requires the consent field.
+
+```powershell
+npx wrangler deploy --config backend/wrangler.staging.jsonc
+npx wrangler deploy --config backend/live/wrangler.payments-test.jsonc
+node scripts/launch-check.mjs
+```
+
+Refresh staging. Repeat steps 6–9 with test credentials. Leave the checkbox empty first and verify checkout stops. Accept the terms and complete a test order. Copy the code while hidden, reveal it, then switch tabs and return. It should be hidden again. Check email and the download. Save the code privately before returning to answers. Confirm one email per purchase, including when closing the tab immediately after payment. No changes to the Google script, keys or database are needed for this update.
+
 ## B. Before real money — owner only
 
-1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Obtain a security review, legal review of all policies and approval of the seven-day retention wording. Confirm the public business location with your adviser and Razorpay before changing the contact page. See the [review notes and complaint procedure](LAUNCH-REVIEW.md).
+1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Review the security and policy findings, confirm the seven-day cleanup wording and resolve the remaining legal and operating questions. Verify the principal business address before publishing it. See the [review notes and complaint procedure](LAUNCH-REVIEW.md).
 2. Back up the live database. Check its current columns and migration history before applying changes. Earlier releases supported manual SQL setup.
 
    ```powershell
@@ -90,7 +102,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
    Check for the three new columns and `idx_live_orders_email_pending`, `idx_live_orders_customer_email` and `idx_live_orders_reconcile`. If already present, skip these updates. For a different starting state, reconcile with the backup first. A database managed entirely by Wrangler should use its migration history and `npx wrangler d1 migrations apply leanislaw-orders-live --remote --config $liveConfig` instead. Never mix the two procedures.
 
-3. In Razorpay **Live Mode**, check merchant identity, capture settings and the ₹99 final price. Configure the five events from A5 at `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`. Use a distinct live webhook secret. In Cloudflare Turnstile, configure the real public site hostname and use the real site key in the live config. Set the eight Worker secrets listed in A4 using `--config $liveConfig` on each command. Use the live payment credentials, real Turnstile secret and independent live rate-limit salt and admin token. The Gmail bridge URL and signing secret must match the Apps Script deployment.
+3. In Razorpay **Live Mode**, check merchant identity, capture settings and the ₹99 final price. Configure the events from A5 at `https://leanislaw-payments-live.therealaarkay.workers.dev/api/webhooks/razorpay`. Use a distinct live webhook secret. In Cloudflare Turnstile, configure the real public site hostname and use the real site key in the live config. Set the eight Worker secrets listed in A4 using `--config $liveConfig` on each command. Use the live payment credentials, real Turnstile secret and independent live rate-limit salt and admin token. The Gmail bridge URL and signing secret must match the Apps Script deployment.
 4. Deploy the reviewed API with sales paused and publish the matching site assets. If GitHub already publishes the root Worker, verify which commit it deployed. Check the production headers and refresh the checkout and recovery pages with the Console open.
 
    ```powershell
