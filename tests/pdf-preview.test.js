@@ -5,7 +5,7 @@ const path=require('node:path');
 const vm=require('node:vm');
 const read=name=>fs.readFileSync(path.join(__dirname,'../dist',name),'utf8');
 const home=read('start.html');
-for(const path of ['plan-details.js?v=1','plan-pdf.js?v=1','plan-output-v1.js?v=2'])
+for(const path of ['plan-details.js?v=1','plan-pdf.js?v=3','plan-output-v1.js?v=2'])
   assert(home.includes(path),'Missing script '+path);
 const engine=require('../dist/personalization-v1.js');
 const details=require('../dist/plan-details.js');

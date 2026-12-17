@@ -88,7 +88,7 @@ assert.match(await checkoutFailure('test',null,async()=>Response.json({
 assert.equal(draft.details.suitableForSale,false);
 assert.equal(pdf.eligible(draft),true);
 const original=Buffer.from(pdf.exportDocument(draft)).toString('latin1');
-assert(original.includes('NOT FOR SALE - UNREVIEWED PREVIEW'));
+assert(original.includes('NOT FOR SALE - PLAN PREVIEW'));
 const approved=structuredClone(draft);
 approved.details.suitableForSale=true;
 assert.equal(pdf.eligible(approved),true);
@@ -96,7 +96,7 @@ const paidPdf=Buffer.from(pdf.exportDocument(approved)).toString('latin1');
 assert(!paidPdf.includes('TEST - NOT FOR SALE'));
 assert(paidPdf.startsWith('%PDF-1.4'));
 assert(paidPdf.includes('LEAN IS LAW - PERSONALISED PURCHASE'));
-assert(!paidPdf.includes('NOT FOR SALE - UNREVIEWED PREVIEW'));
+assert(!paidPdf.includes('NOT FOR SALE'));
 assert(paidPdf.includes('PERSONALISED PLAN'));
 const xref=Number(paidPdf.match(/startxref\n(\d+)\n/)?.[1]);
 assert.equal(paidPdf.slice(xref,xref+4),'xref');

@@ -39,7 +39,7 @@
     await load('plan-engine.js');
     await load('personalization-v1.js?v=2');
     await load('plan-details.js?v=1');
-    await load('plan-pdf.js?v=2');
+    await load('plan-pdf.js?v=3');
     await load('https://checkout.razorpay.com/v1/checkout.js');
     await load('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
     await load('live-payment-flow.js?v=2');
