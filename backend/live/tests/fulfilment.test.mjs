@@ -275,13 +275,17 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   }
   let checkout,download,failed,challenge,dropped=false;
   const calls=[];
+  const events={};
+  let copied;
   const window={LEAN_LIVE_CHECKOUT:true,LEAN_LIVE_CONFIG:{mode:'test',apiBase:'https://'+t.env.EXPECTED_WORKER_HOSTNAME,
     turnstileSiteKey:t.env.TURNSTILE_SITE_KEY},LeanPlanPersonalizer:Personalizer,LeanPlanDetails:Details,
+    addEventListener:(name,fn)=>{events[name]=fn;},
+    document:{hidden:true,addEventListener:(name,fn)=>{events[name]=fn;}},
     turnstile:{render:(_,opts)=>{challenge=opts;return 0;},getResponse:()=>'XXXX.DUMMY.TOKEN.XXXX'},
     Razorpay:class {constructor(options){checkout=options;} on(_,f){failed=f;} open(){}},
     LeanPlanPDF:{download:plan=>{download=Buffer.from(Pdf.exportDocument(plan));}}};
   const flow=readFileSync(new URL('../../../dist/live-payment-flow.js',import.meta.url),'utf8');
-  vm.runInNewContext(flow,{window,fetch:async(url,options)=>{
+  vm.runInNewContext(flow,{window,navigator:{clipboard:{writeText:async value=>{copied=value;}}},fetch:async(url,options)=>{
     assert.equal(options.redirect,'error');
     const path=new URL(url).pathname;calls.push(path);
     const result=await t.request(path,options);
@@ -310,10 +314,28 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   for(const path of ['/api/orders/verify','/api/plans/finalize'])
     assert.equal(calls.filter(p=>p===path).length,drop===path?2:1);
   assert.equal(t.state.mail.length,1);
-  assert.match(element('[data-pay-code]').value,/^[0-9a-f]{64}$/);
+  const field=element('[data-pay-code]'),toggle=element('[data-pay-show]');
+  assert.equal(field.value,'');
+  await element('[data-pay-copy]').click();
+  assert.match(copied,/^[0-9a-f]{64}$/);
+  assert.equal(field.value,'');
+  toggle.click();assert.equal(field.value,copied);
+  toggle.click();assert.equal(field.value,'');
+  toggle.click();events.visibilitychange();assert.equal(field.value,'');
+  toggle.click();
   await element('[data-pay-recheck]').click();
+  assert.equal(field.value,'');
   await element('[data-pay-pdf]').click();
   assert.deepEqual(download,t.state.mail[0].attachments[0]);
+  toggle.click();
+  const pending=element('[data-pay-recheck]').click();
+  if(drop)events.pagehide();
+  else element('#back-to-profile').click();
+  await pending;
+  toggle.click();
+  assert.equal(field.value,'');
+  assert.equal(element('[data-pay-email]').value,'');
+  assert.equal(element('result').innerHTML,'');
 });
 }
 test('unrelated capture is acknowledged without fulfilment',async()=>{

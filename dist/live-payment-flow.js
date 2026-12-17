@@ -10,6 +10,34 @@
   function safe(s){return String(s??'').replace(/[&<>"']/g,
     x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[x]));}
   function say(s){const box=q(session?.target,'[data-pay-status]');if(box)box.textContent=s;}
+  function displayCode(current,visible){
+    if(!current||current!==session)return;
+    const field=q(current.target,'[data-pay-code]');
+    const toggle=q(current.target,'[data-pay-show]');
+    if(!field||!toggle)return;
+    field.value=visible?current.token||'':'';
+    toggle.textContent=visible?'Hide code':'Show code';
+  }
+  function clearCheckout(){
+    if(!session)return;
+    const current=session;
+    displayCode(current,false);
+    session=null;
+    current.token=current.receipt=current.email=current.answers=current.plan=null;
+    for(const key of ['[data-pay-email]','[data-pay-email-confirm]']){
+      const field=q(current.target,key);
+      if(field)field.value='';
+    }
+    current.target.innerHTML='';
+    if(current.widgetId!=null)window.turnstile?.remove?.(current.widgetId);
+  }
+  window.document?.addEventListener('visibilitychange',()=>{
+    if(window.document.hidden)displayCode(session,false);
+  });
+  window.addEventListener?.('pagehide',clearCheckout);
+  window.addEventListener?.('pageshow',event=>{
+    if(event.persisted)window.location.reload();
+  });
   const testErrors={
     checkout_unreachable:'The browser could not connect to the test checkout service.',
     checkout_response_invalid:'The test checkout service returned an unreadable response.',
@@ -112,8 +140,7 @@
       'Your saved purchase contains '+(model.workout?.schedule||[]).length+
       ' activity days and '+(model.food?.days||[]).length+
       ' days of meal ideas.';
-    const codeField=q(panel,'[data-pay-code]');
-    if(codeField)codeField.value=current.token||'';
+    displayCode(current,false);
     const pay=q(current.target,'[data-pay-pay]');
     if(pay)pay.disabled=true;
     say('Payment verified and one final plan saved. Keep your private recovery code.');
@@ -139,6 +166,7 @@
     current.busy=true;
     let orderSaved=false;
     const btn=q(current.target,'[data-pay-pay]');if(btn)btn.disabled=true;
+    const back=q(current.target,'#back-to-profile');if(back)back.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
       const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token});
@@ -160,6 +188,7 @@
         modal:{ondismiss:()=>{
           if(session===current&&!current.receipt&&!current.plan){
             current.busy=false;if(btn)btn.disabled=false;
+            if(back)back.disabled=false;
             window.turnstile?.reset?.(current.widgetId);
             say('Checkout closed. If you were charged, check your email or contact support before trying again.');
           }
@@ -175,6 +204,7 @@
     }catch(error){
       if(session===current){
         current.busy=false;if(btn)btn.disabled=false;
+        if(back)back.disabled=false;
         window.turnstile?.reset?.(current.widgetId);
         if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
         if(cfg.mode==='test'){
@@ -205,6 +235,7 @@
   }
   function start(target,answers){
     if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy||session?.receipt)return;
+    clearCheckout();
     const current={target,answers:Object.freeze({...answers}),
       token:null,plan:null,widgetId:null,busy:false,email:null,receipt:null,confirming:false};
     session=current;
@@ -244,14 +275,18 @@
       '<button type="button" class="secondary-button" data-pay-recheck>Re-check this saved plan</button>'+
       '<h4>Your private recovery code</h4>'+
       '<p>Keep this code somewhere private. Anyone with it can retrieve your saved plan. '+
-      'The code is not stored in your browser and is lost on refresh.</p>'+
-      '<input type="text" data-pay-code readonly autocomplete="off" spellcheck="false" '+
+      'Save it before refreshing, leaving or returning to your answers. Never send it to support.</p>'+
+      '<input type="text" data-pay-code aria-label="Private recovery code" placeholder="Code hidden" readonly autocomplete="off" spellcheck="false" '+
       'style="width:100%;padding:12px;font-family:monospace;border:1px solid #bbb">'+
+      '<button type="button" class="secondary-button" data-pay-show>Show code</button>'+
       '<button type="button" class="secondary-button" data-pay-copy>Copy private code</button>'+
       '<p><a href="/live-recover.html">Recover this plan later</a> using your saved code.</p></section>'+
       '<button type="button" id="back-to-profile" class="secondary-button">Back to answers</button>'+
       '</div>';
     q(target,'[data-pay-pay]')?.addEventListener('click',()=>pay(current));
+    q(target,'#back-to-profile')?.addEventListener('click',()=>{
+      if(session===current&&!current.busy&&!current.receipt)clearCheckout();
+    });
     q(target,'[data-pay-confirm]')?.addEventListener('click',()=>{if(current.receipt)return paid(current,current.receipt);});
     q(target,'[data-pay-pdf]')?.addEventListener('click',()=>{
       if(!current.plan)return say('No verified saved plan available.');
@@ -265,14 +300,17 @@
         if(!current.token)throw Error('Missing private code');
         const response=await api('/api/plans/me',null,current.token);
         saved(current,response.plan);
-      }catch{say('Could not retrieve the stored plan. Please use recovery or contact support.');}
+      }catch{if(session===current)say('Could not retrieve the stored plan. Please use recovery or contact support.');}
+    });
+    q(target,'[data-pay-show]')?.addEventListener('click',()=>{
+      if(current.token)displayCode(current,!q(target,'[data-pay-code]')?.value);
     });
     q(target,'[data-pay-copy]')?.addEventListener('click',async()=>{
       if(!current.token)return;
-      const field=q(target,'[data-pay-code]');
+      displayCode(current,false);
       try{await navigator.clipboard.writeText(current.token);
-        say('Private recovery code copied. Store it safely.');}
-      catch{field?.select();say('Select and copy the highlighted code manually.');}
+        if(session===current)say('Private recovery code copied. Store it safely, then clear your clipboard.');}
+      catch{if(session===current)say('Copy unavailable. Choose Show code and copy it privately.');}
     });
     if(eligible)challenge(current);
   }
