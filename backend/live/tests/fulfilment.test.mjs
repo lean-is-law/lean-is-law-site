@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHmac} from 'node:crypto';
 import vm from 'node:vm';
 import {createLiveApp} from '../live-worker.mjs';
+import {deliverPurchasedPdf} from '../email-delivery.mjs';
 import Personalizer from '../../../dist/personalization-v1.js';
 import Details from '../../../dist/plan-details.js';
 import Pdf from '../../../dist/plan-pdf.js';
@@ -67,6 +68,32 @@ function setup(){
   return {db,env,state,script,start,verify,finalize,webhook,post,request,tick:()=>app.scheduled({},env),
     plan:()=>db.prepare('SELECT plan_json FROM live_plans').first()?.plan_json};
 }
+test('the email bridge retrieves the Google acknowledgement once without sending the signed PDF again',async()=>{
+  const {env}=setup(),email=env.TEST_RECIPIENT_EMAIL;
+  const plan={...Details.enrich(Personalizer.build(answers)),testOrder:order};
+  const result='https://script.googleusercontent.com/macros/echo?example=1';
+  for(const [status,url,good] of [[302,result,true],[303,result,true],[307,result,false],[308,result,false],
+    [302,'https://example.invalid/',false],[302,'http://script.googleusercontent.com/',false],
+    [302,'https://script.googleusercontent.com:8080/',false]]){
+    let requests=0;
+    const send=()=>deliverPurchasedPdf({env,email,plan,orderId:order,fetcher:async(resource,options)=>{
+      requests++;
+      assert.equal(options.redirect,'manual');
+      if(requests===1){
+        assert.equal(resource,env.EMAIL_WEBAPP_URL);
+        assert.equal(options.method,'POST');
+        assert(JSON.parse(options.body).message.pdf_base64);
+        return Response.redirect(url,status);
+      }
+      assert.equal(resource,result);
+      assert.deepEqual(options,{method:'GET',redirect:'manual'});
+      return Response.json({ok:true,order_id:order});
+    }});
+    if(good)await send();
+    else await assert.rejects(send,/mail confirmation URL|Mail provider failed/);
+    assert.equal(requests,good?2:1);
+  }
+});
 test('checkout refuses redirects at verification and order creation without forwarding credentials',async()=>{
   for(const step of ['challengeResponse','orderResponse']){
     const t=setup();
