@@ -10,6 +10,47 @@ const base={age:30,limitations:'none',goal:'muscle',height:170,weight:70,experie
   allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:200,obstacle:'consistency'};
 const build=changes=>details.enrich(engine.build({...base,...changes}));
 const goals=['muscle','strength','fitness','weight'];
+test('checkout, recovery and preview load the same PDF writer',()=>{
+  const source=name=>fs.readFileSync(require.resolve('../dist/'+name),'utf8');
+  for(const file of ['live-checkout-loader.js','live-recover.html','start.html'])
+    assert(source(file).includes('plan-pdf.js?v=3'),file);
+  assert(source('live-checkout.html').includes('live-checkout-loader.js?v=2'));
+});
+test('saved test orders and previews have the same safety ending as purchases without internal notes',()=>{
+  const plan=build({}),saved={...plan,testOrder:'order_example12345'};
+  const original=structuredClone(saved);
+  const live={...plan,details:{...plan.details,suitableForSale:true}};
+  for(const copy of [plan,saved,live]){
+    const raw=Buffer.from(pdf.exportDocument(copy)).toString('latin1');
+    const text=Array.from(raw.matchAll(/\((.*?)\) Tj ET/g),m=>m[1]).join(' ');
+    assert.doesNotMatch(text,/Not yet ready|still requires qualified|not connected|Razorpay|paid AI|Rules:|Details:|UNREVIEWED|Development copy|Demo only|draft examples|before customer use|before a paid launch/i);
+    assert(!text.includes(plan.details.version));
+    assert(!text.includes(plan.rulesVersion));
+    assert.match(text,/How to use this plan.*not an allergy-safe meal plan.*Do not train through pain/i);
+    assert.equal(text.includes('your verified purchase'),copy===live);
+    assert.equal(text.includes('TEST - NOT FOR SALE'),copy===saved);
+    assert.equal(text.includes('Test order '+saved.testOrder),copy===saved);
+  }
+  assert.deepEqual(saved,original);
+});
+test('purchase text keeps safety advice and never appears on test or free downloads',()=>{
+  const plan=build({});
+  const approved={...plan,details:{...plan.details,suitableForSale:true}};
+  const original=structuredClone(approved);
+  const printed=options=>Array.from(Buffer.from(pdf.exportDocument(approved,options)).toString('latin1')
+    .matchAll(/\((.*?)\) Tj ET/g),m=>m[1]).join(' ');
+  const paid=printed();
+  assert.match(paid,/PERSONALISED PURCHASE/);
+  assert.doesNotMatch(paid,/before customer use|before a paid launch|Demo only|draft examples/);
+  for(const line of ['Stop for pain','A qualified trainer should confirm','No calorie target',
+    'not an allergy-safe meal plan',plan.food.days[0].dinner,plan.workout.schedule[0].exercises[0].name])
+    assert(paid.includes(line),line);
+  for(const copy of [printed({preview:true}),printed({testOrder:'order_mock'})]){
+    assert.doesNotMatch(copy,/PERSONALISED PURCHASE|your verified purchase/);
+    assert.match(copy,/NOT FOR SALE/);
+  }
+  assert.deepEqual(approved,original);
+});
 // Group common names for the same food. Test the actual printed meals, including alternatives.
 const families=[
   /paneer/i,/\b(eggs?|omelette)\b/i,/\b(soy|soya|tofu)\b/i,/chicken/i,/\bfish\b/i,

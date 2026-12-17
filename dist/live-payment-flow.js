@@ -10,6 +10,34 @@
   function safe(s){return String(s??'').replace(/[&<>"']/g,
     x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[x]));}
   function say(s){const box=q(session?.target,'[data-pay-status]');if(box)box.textContent=s;}
+  function displayCode(current,visible){
+    if(!current||current!==session)return;
+    const field=q(current.target,'[data-pay-code]');
+    const toggle=q(current.target,'[data-pay-show]');
+    if(!field||!toggle)return;
+    field.value=visible?current.token||'':'';
+    toggle.textContent=visible?'Hide code':'Show code';
+  }
+  function clearCheckout(){
+    if(!session)return;
+    const current=session;
+    displayCode(current,false);
+    session=null;
+    current.token=current.receipt=current.email=current.answers=current.plan=null;
+    for(const key of ['[data-pay-email]','[data-pay-email-confirm]']){
+      const field=q(current.target,key);
+      if(field)field.value='';
+    }
+    current.target.innerHTML='';
+    if(current.widgetId!=null)window.turnstile?.remove?.(current.widgetId);
+  }
+  window.document?.addEventListener('visibilitychange',()=>{
+    if(window.document.hidden)displayCode(session,false);
+  });
+  window.addEventListener?.('pagehide',clearCheckout);
+  window.addEventListener?.('pageshow',event=>{
+    if(event.persisted)window.location.reload();
+  });
   const testErrors={
     checkout_unreachable:'The browser could not connect to the test checkout service.',
     checkout_response_invalid:'The test checkout service returned an unreadable response.',
@@ -112,8 +140,7 @@
       'Your saved purchase contains '+(model.workout?.schedule||[]).length+
       ' activity days and '+(model.food?.days||[]).length+
       ' days of meal ideas.';
-    const codeField=q(panel,'[data-pay-code]');
-    if(codeField)codeField.value=current.token||'';
+    displayCode(current,false);
     const pay=q(current.target,'[data-pay-pay]');
     if(pay)pay.disabled=true;
     say('Payment verified and one final plan saved. Keep your private recovery code.');
@@ -139,9 +166,10 @@
     current.busy=true;
     let orderSaved=false;
     const btn=q(current.target,'[data-pay-pay]');if(btn)btn.disabled=true;
+    const back=q(current.target,'#back-to-profile');if(back)back.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
-      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token});
+      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true});
       if(session!==current)return;
       if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
@@ -160,6 +188,7 @@
         modal:{ondismiss:()=>{
           if(session===current&&!current.receipt&&!current.plan){
             current.busy=false;if(btn)btn.disabled=false;
+            if(back)back.disabled=false;
             window.turnstile?.reset?.(current.widgetId);
             say('Checkout closed. If you were charged, check your email or contact support before trying again.');
           }
@@ -175,6 +204,7 @@
     }catch(error){
       if(session===current){
         current.busy=false;if(btn)btn.disabled=false;
+        if(back)back.disabled=false;
         window.turnstile?.reset?.(current.widgetId);
         if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
         if(cfg.mode==='test'){
@@ -205,6 +235,7 @@
   }
   function start(target,answers){
     if(!window.LEAN_LIVE_CHECKOUT || !cfg || session?.busy||session?.receipt)return;
+    clearCheckout();
     const current={target,answers:Object.freeze({...answers}),
       token:null,plan:null,widgetId:null,busy:false,email:null,receipt:null,confirming:false};
     session=current;
@@ -212,14 +243,15 @@
     target.innerHTML='<div class="v1-layout">'+
       '<div class="v1-hero"><p class="v1-kicker">LEAN IS LAW / SECURE PAYMENT</p>'+
       '<h2 tabindex="-1" data-outline-heading>Your plan, after one verified purchase.</h2>'+
-      '<p>One-time payment: ₹99. Your personal plan is generated after verified payment.</p></div>'+
+      '<p>₹99 once for one workout and meal plan PDF. No subscription. Check your answers now. A different plan requires a new purchase.</p></div>'+
       '<section class="v1-part"><h3>Your checkout details</h3>'+
       '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(answers.goal)+'</span>'+
       '<span><strong>Equipment:</strong> '+safe(answers.equipment)+'</span>'+
       '<span><strong>Days:</strong> '+safe(answers.days)+'</span>'+
       '<span><strong>Diet:</strong> '+safe(answers.diet)+'</span></div>'+
-      (eligible?'<p>The server will check these answers again before creating an order. ₹99 is your full checkout total, with no extra processing charges.</p>'+
-      '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for purchase support</label>'+
+      (eligible?'<p>₹99 is your final total. We prepare your plan before payment and release it after payment verification. Meal ideas do not include calorie targets or portion sizes.</p>'+
+      '<p>No change-of-mind refunds after correct delivery. You can still report a missing, late or faulty plan or a duplicate charge. Your legal rights remain protected.</p>'+
+      '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for your PDF and support</label>'+
       '<input id="lean-checkout-email" type="email" inputmode="email" autocomplete="email" required data-pay-email maxlength="254" placeholder="you@example.com" '+
       'style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
       '<label for="lean-checkout-email-confirm" style="display:block;margin:12px 0 8px;font-weight:700">Confirm email</label>'+
@@ -227,8 +259,9 @@
       'placeholder="Enter your email again" style="display:block;width:100%;padding:14px;border:1px solid #bbb;border-radius:4px">'+
       '<p>Your purchased PDF will be emailed here as an attachment after verified payment. '+
       'Make sure this inbox belongs to you. We will also show your download immediately. No marketing emails.</p>'+
-      '<label style="display:block;margin:20px 0"><input type="checkbox" data-pay-consent> '+
-      'I have read the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
+      '<p>Starting checkout sends your answers and email to Lean is Law. If you do not pay, the draft is scheduled for deletion after seven days. Your email, order reference and a digital fingerprint of your answers remain for payment checks and support.</p>'+
+      '<label style="display:block;margin:20px 0"><input type="checkbox" autocomplete="off" data-pay-consent> '+
+      'I am aged 18–64 and in India. I consent to Lean is Law using my answers and email to check eligibility, prepare and deliver my plan, and support my order. I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
       '<a href="/refund-policy.html" target="_blank" rel="noopener">Refund Policy</a>.</label>'+
       '<div data-pay-turnstile></div>'+
@@ -244,14 +277,18 @@
       '<button type="button" class="secondary-button" data-pay-recheck>Re-check this saved plan</button>'+
       '<h4>Your private recovery code</h4>'+
       '<p>Keep this code somewhere private. Anyone with it can retrieve your saved plan. '+
-      'The code is not stored in your browser and is lost on refresh.</p>'+
-      '<input type="text" data-pay-code readonly autocomplete="off" spellcheck="false" '+
+      'Save it before refreshing, leaving or returning to your answers. Never send it to support.</p>'+
+      '<input type="text" data-pay-code aria-label="Private recovery code" placeholder="Code hidden" readonly autocomplete="off" spellcheck="false" '+
       'style="width:100%;padding:12px;font-family:monospace;border:1px solid #bbb">'+
+      '<button type="button" class="secondary-button" data-pay-show>Show code</button>'+
       '<button type="button" class="secondary-button" data-pay-copy>Copy private code</button>'+
       '<p><a href="/live-recover.html">Recover this plan later</a> using your saved code.</p></section>'+
       '<button type="button" id="back-to-profile" class="secondary-button">Back to answers</button>'+
       '</div>';
     q(target,'[data-pay-pay]')?.addEventListener('click',()=>pay(current));
+    q(target,'#back-to-profile')?.addEventListener('click',()=>{
+      if(session===current&&!current.busy&&!current.receipt)clearCheckout();
+    });
     q(target,'[data-pay-confirm]')?.addEventListener('click',()=>{if(current.receipt)return paid(current,current.receipt);});
     q(target,'[data-pay-pdf]')?.addEventListener('click',()=>{
       if(!current.plan)return say('No verified saved plan available.');
@@ -265,14 +302,17 @@
         if(!current.token)throw Error('Missing private code');
         const response=await api('/api/plans/me',null,current.token);
         saved(current,response.plan);
-      }catch{say('Could not retrieve the stored plan. Please use recovery or contact support.');}
+      }catch{if(session===current)say('Could not retrieve the stored plan. Please use recovery or contact support.');}
+    });
+    q(target,'[data-pay-show]')?.addEventListener('click',()=>{
+      if(current.token)displayCode(current,!q(target,'[data-pay-code]')?.value);
     });
     q(target,'[data-pay-copy]')?.addEventListener('click',async()=>{
       if(!current.token)return;
-      const field=q(target,'[data-pay-code]');
+      displayCode(current,false);
       try{await navigator.clipboard.writeText(current.token);
-        say('Private recovery code copied. Store it safely.');}
-      catch{field?.select();say('Select and copy the highlighted code manually.');}
+        if(session===current)say('Private recovery code copied. Store it safely, then clear your clipboard.');}
+      catch{if(session===current)say('Copy unavailable. Choose Show code and copy it privately.');}
     });
     if(eligible)challenge(current);
   }

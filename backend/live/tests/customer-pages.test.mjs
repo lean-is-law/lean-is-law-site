@@ -11,7 +11,8 @@ for(const path of pages) {
   assert(html.includes('<main'),path+' needs main');
   assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
   assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
-  assert(html.includes('Updated 15 December 2026'),path+' missing revision date');
+  const revision=['privacy.html','contact.html'].includes(path)?17:15;
+  assert(html.includes('Updated '+revision+' December 2026'),path+' missing revision date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
   assert(html.includes('href="/live-recover.html"'),path+' missing recovery link');
@@ -43,10 +44,19 @@ assert.equal(tools.hidden,false);
 assert.equal(label.textContent,'LL-ABAB-ABAB-ABAB-ABAB');
 assert.equal(email.href,'mailto:'+support+'?subject=Lean%20is%20Law%20complaint%20'+label.textContent);
 const privacy=file('privacy.html');
-assert(privacy.includes('If payment does not complete, we keep the plan details prepared at checkout for up to seven days.'));
+assert(privacy.includes('draft plan is scheduled for deletion seven days after the order is created'));
 const retention=privacy.split('6. Storage and retention')[1].split('</section>')[0];
 assert(retention.includes('every 15 minutes')&&retention.includes('remain in the order record'));
-assert.equal((privacy.match(/up to seven days/g)||[]).length,1);
+assert(retention.includes('first successful cleanup')&&retention.includes('no automatic expiry'));
+assert(!privacy.includes('up to seven days'));
+assert(privacy.includes('withdraw consent in writing'));
+assert(contact.includes('within one month of receipt')&&contact.includes('another way to provide your copy'));
+const checkout=file('live-payment-flow.js');
+for(const notice of ['No change-of-mind refunds','draft is scheduled for deletion','I consent','in India']){
+  assert(checkout.includes(notice)&&checkout.indexOf(notice)<checkout.indexOf('>Pay ₹99 securely'));
+}
+assert(!checkout.includes('generated after verified payment'));
+assert(file('live-checkout.html').includes('how we use your answers'));
 const home=file('index.html');
 assert(home.includes('data-checkout-availability'));
 assert(home.includes('When you start a paid order, the website sends your answers and email to our server'));

@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createHmac} from 'node:crypto';
 import vm from 'node:vm';
 import {createLiveApp} from '../live-worker.mjs';
+import {deliverPurchasedPdf} from '../email-delivery.mjs';
 import Personalizer from '../../../dist/personalization-v1.js';
 import Details from '../../../dist/plan-details.js';
 import Pdf from '../../../dist/plan-pdf.js';
@@ -54,7 +55,7 @@ function setup(){
     'https://'+hostname+path,{...options,headers:{Origin:env.PUBLIC_ORIGIN,'content-type':'application/json',
       'cf-connecting-ip':'203.0.113.8',...options.headers}}),config);
   const post=(path,body,token)=>request(path,{method:'POST',body:JSON.stringify(body),headers:token?{Authorization:'Bearer '+token}:{}});
-  const start=()=>post('/api/orders',{answers,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+  const start=()=>post('/api/orders',{answers,consent:true,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
   const verify=()=>post('/api/orders/verify',{razorpay_payment_id:pay,razorpay_order_id:order,
     razorpay_signature:hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET)});
   const finalize=token=>post('/api/plans/finalize',{answers},token);
@@ -67,6 +68,32 @@ function setup(){
   return {db,env,state,script,start,verify,finalize,webhook,post,request,tick:()=>app.scheduled({},env),
     plan:()=>db.prepare('SELECT plan_json FROM live_plans').first()?.plan_json};
 }
+test('the email bridge retrieves the Google acknowledgement once without sending the signed PDF again',async()=>{
+  const {env}=setup(),email=env.TEST_RECIPIENT_EMAIL;
+  const plan={...Details.enrich(Personalizer.build(answers)),testOrder:order};
+  const result='https://script.googleusercontent.com/macros/echo?example=1';
+  for(const [status,url,good] of [[302,result,true],[303,result,true],[307,result,false],[308,result,false],
+    [302,'https://example.invalid/',false],[302,'http://script.googleusercontent.com/',false],
+    [302,'https://script.googleusercontent.com:8080/',false]]){
+    let requests=0;
+    const send=()=>deliverPurchasedPdf({env,email,plan,orderId:order,fetcher:async(resource,options)=>{
+      requests++;
+      assert.equal(options.redirect,'manual');
+      if(requests===1){
+        assert.equal(resource,env.EMAIL_WEBAPP_URL);
+        assert.equal(options.method,'POST');
+        assert(JSON.parse(options.body).message.pdf_base64);
+        return Response.redirect(url,status);
+      }
+      assert.equal(resource,result);
+      assert.deepEqual(options,{method:'GET',redirect:'manual'});
+      return Response.json({ok:true,order_id:order});
+    }});
+    if(good)await send();
+    else await assert.rejects(send,/mail confirmation URL|Mail provider failed/);
+    assert.equal(requests,good?2:1);
+  }
+});
 test('checkout refuses redirects at verification and order creation without forwarding credentials',async()=>{
   for(const step of ['challengeResponse','orderResponse']){
     const t=setup();
@@ -105,7 +132,17 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
   assert.equal((await email.start()).status,503);
   assert.equal(email.state.providerCalls.length,0);
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
-  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},consent:true,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+});
+test('order creation requires affirmative consent before provider calls or storage',async()=>{
+  const t=setup();
+  for(const consent of [undefined,false,'true',1,null]){
+    const r=await t.post('/api/orders',{answers,consent,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+    assert.equal(r.status,400);
+    assert.equal((await r.json()).error,'consent_required');
+  }
+  assert.equal(t.state.providerCalls.length,0);
+  assert.equal(t.db.prepare('SELECT count(*) AS n FROM live_orders').first().n,0);
 });
 test('order failures in test mode identify the failed step without revealing provider or buyer data',async()=>{
   for(const [status,reason] of [[401,'razorpay_auth_failed'],[403,'razorpay_access_denied'],
@@ -275,13 +312,17 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   }
   let checkout,download,failed,challenge,dropped=false;
   const calls=[];
+  const events={};
+  let copied;
   const window={LEAN_LIVE_CHECKOUT:true,LEAN_LIVE_CONFIG:{mode:'test',apiBase:'https://'+t.env.EXPECTED_WORKER_HOSTNAME,
     turnstileSiteKey:t.env.TURNSTILE_SITE_KEY},LeanPlanPersonalizer:Personalizer,LeanPlanDetails:Details,
+    addEventListener:(name,fn)=>{events[name]=fn;},
+    document:{hidden:true,addEventListener:(name,fn)=>{events[name]=fn;}},
     turnstile:{render:(_,opts)=>{challenge=opts;return 0;},getResponse:()=>'XXXX.DUMMY.TOKEN.XXXX'},
     Razorpay:class {constructor(options){checkout=options;} on(_,f){failed=f;} open(){}},
     LeanPlanPDF:{download:plan=>{download=Buffer.from(Pdf.exportDocument(plan));}}};
   const flow=readFileSync(new URL('../../../dist/live-payment-flow.js',import.meta.url),'utf8');
-  vm.runInNewContext(flow,{window,fetch:async(url,options)=>{
+  vm.runInNewContext(flow,{window,navigator:{clipboard:{writeText:async value=>{copied=value;}}},fetch:async(url,options)=>{
     assert.equal(options.redirect,'error');
     const path=new URL(url).pathname;calls.push(path);
     const result=await t.request(path,options);
@@ -290,8 +331,10 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   }});
   window.LeanPurchaseLive.start(element('result'),answers);
   assert(element('result').innerHTML.includes('data-pay-email'));
-  element('[data-pay-consent]').checked=true;
   element('[data-pay-email]').value=element('[data-pay-email-confirm]').value=t.env.TEST_RECIPIENT_EMAIL;
+  await element('[data-pay-pay]').click();
+  assert.equal(calls.length,0);
+  element('[data-pay-consent]').checked=true;
   await element('[data-pay-pay]').click();
   assert.equal(checkout.key,t.env.RAZORPAY_KEY_ID);assert.equal(checkout.amount,9900);
   await checkout.handler({razorpay_payment_id:pay,razorpay_order_id:order,
@@ -310,10 +353,28 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   for(const path of ['/api/orders/verify','/api/plans/finalize'])
     assert.equal(calls.filter(p=>p===path).length,drop===path?2:1);
   assert.equal(t.state.mail.length,1);
-  assert.match(element('[data-pay-code]').value,/^[0-9a-f]{64}$/);
+  const field=element('[data-pay-code]'),toggle=element('[data-pay-show]');
+  assert.equal(field.value,'');
+  await element('[data-pay-copy]').click();
+  assert.match(copied,/^[0-9a-f]{64}$/);
+  assert.equal(field.value,'');
+  toggle.click();assert.equal(field.value,copied);
+  toggle.click();assert.equal(field.value,'');
+  toggle.click();events.visibilitychange();assert.equal(field.value,'');
+  toggle.click();
   await element('[data-pay-recheck]').click();
+  assert.equal(field.value,'');
   await element('[data-pay-pdf]').click();
   assert.deepEqual(download,t.state.mail[0].attachments[0]);
+  toggle.click();
+  const pending=element('[data-pay-recheck]').click();
+  if(drop)events.pagehide();
+  else element('#back-to-profile').click();
+  await pending;
+  toggle.click();
+  assert.equal(field.value,'');
+  assert.equal(element('[data-pay-email]').value,'');
+  assert.equal(element('result').innerHTML,'');
 });
 }
 test('unrelated capture is acknowledged without fulfilment',async()=>{

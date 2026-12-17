@@ -195,7 +195,7 @@
           const message=container.querySelector('[data-v1-download-status]');
           try {
             if(!window.LeanPlanPDF)throw Error('PDF generator unavailable. Please refresh the page.');
-            window.LeanPlanPDF.download(latest);
+            window.LeanPlanPDF.download(latest,'lean-is-law-plan-preview.pdf',{preview:true});
             if(message)message.textContent='Your draft PDF has been created.';
           } catch(error){
             if(message)message.textContent='PDF download unavailable: '+error.message;

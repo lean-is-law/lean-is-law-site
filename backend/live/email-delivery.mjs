@@ -14,7 +14,7 @@ const urlValid=value=>{
   if(typeof value!=='string')return false;
   try {
     const u=new URL(value);
-    return u.protocol==='https:' && u.hostname==='script.google.com' &&
+    return u.protocol==='https:' && u.origin==='https://script.google.com' && !u.username && !u.password &&
       /^\/macros\/s\/[A-Za-z0-9_-]{12,}\/exec$/.test(u.pathname) &&
       !u.search&&!u.hash;
   }catch{return false;}
@@ -66,12 +66,22 @@ export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThi
     pdf_base64:encodedPdf(PdfWriter.exportDocument(plan))
   };
   const signature=await shaSignature(message,env.EMAIL_BRIDGE_SECRET,cryptoAPI);
-  const resp=await fetcher(env.EMAIL_WEBAPP_URL,{
+  let resp=await fetcher(env.EMAIL_WEBAPP_URL,{
     method:'POST',
-    redirect:'follow',
+    redirect:'manual',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({message,signature})
   });
+  // Apps Script returns its result through a one-time ContentService URL.
+  // Only fetch the acknowledgement. Never repeat the signed POST on redirect.
+  if(resp.status===302||resp.status===303){
+    let target;
+    try{target=new URL(resp.headers.get('location'));}
+    catch{throw Error('Missing mail confirmation URL');}
+    if(target.protocol!=='https:'||target.origin!=='https://script.googleusercontent.com'||target.username||target.password)
+      throw Error('Unexpected mail confirmation URL');
+    resp=await fetcher(target.href,{method:'GET',redirect:'manual'});
+  }
   if(!resp.ok)throw Error('Mail provider failed');
   const json=await resp.json();
   if(json?.ok!==true || json?.order_id!==orderId)
