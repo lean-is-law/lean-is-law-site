@@ -11,7 +11,7 @@ for(const path of pages) {
   assert(html.includes('<main'),path+' needs main');
   assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
   assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
-  const revision=['privacy.html','contact.html'].includes(path)?17:15;
+  const revision=path==='pricing.html'?15:17;
   assert(html.includes('Updated '+revision+' December 2026'),path+' missing revision date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
@@ -32,7 +32,13 @@ assert(contact.includes('tel:+918168532312'));
 assert(contact.includes('48 hours'));
 assert(contact.includes('seven calendar days'));
 assert(contact.includes('Grievance Officer')&&contact.includes('ticket number'));
-assert(contact.includes('Business locality:</strong> Sukapur, New Panvel, Maharashtra, India.<br>'));
+assert(contact.includes('id="business-address"'));
+assert(contact.includes('Business address:</strong> Balaji Symphony, Sukapur, New Panvel, Maharashtra, India.<br>'));
+assert(contact.includes('no customer walk-in service'));
+for(const path of ['privacy.html','terms.html','refund-policy.html']){
+  assert(file(path).includes('href="contact.html#business-address"'),path+' should link to the merchant address');
+  assert(!file(path).includes('Balaji Symphony'),path+' should use the shared address');
+}
 assert(contact.includes('src="/complaint-reference.js"'));
 const tools={hidden:true},email={},label={};
 const fields={'complaint-tools':tools,'complaint-email':email,'complaint-id':label};
