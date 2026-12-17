@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <script src="/payment-site.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151515">
@@ -16,6 +17,7 @@
 <body>
   <div id="live-checkout-gate" role="status" aria-live="polite" style="max-width:700px;margin:60px auto;padding:30px;font-family:Arial,sans-serif;color:#23181b"><h1>Lean is Law checkout is not open yet.</h1><p>We're completing payment security and product reviews. No real payment can be started on this page.</p><p><a href="/">Return to Lean is Law</a></p></div>
   <a class="skip-link" href="#question-title">Skip to questions</a>
+  <p id="test-mode-banner" class="preview-bar" hidden><strong>TEST MODE: no real money</strong></p>
   <header class="site-header">
     <a class="wordmark" href="index.html" aria-label="Lean is Law home">LEAN <span>IS LAW</span><span class="brand-dot" aria-hidden="true">.</span></a>
     <div class="header-right"><span class="preview-label">Secure checkout</span><button class="text-button" type="button" id="sample-toggle" aria-expanded="false" aria-controls="sample-menu">Test examples</button></div>
@@ -48,7 +50,7 @@
           <div class="form-actions"><button class="secondary-button" type="button" id="back-button">Back</button><button class="primary-button" type="submit" id="next-button">Continue</button></div>
         </form>
       </div>
-      <div class="page-footnote"><span>Lean is Law · Your starting point</span><span>Your verified purchase has a private re-download code. Checkout is currently closed.</span></div>
+      <div class="page-footnote"><span>Lean is Law · Your starting point</span><span>Your verified purchase has a private re-download code.</span></div>
     </section>
   </main>
   <footer class="intake-footer"><a href="/">Home</a><a href="pricing.html">Pricing</a><a href="contact.html">Contact</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="refund-policy.html">Refunds</a></footer>

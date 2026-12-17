@@ -19,7 +19,7 @@ approved, no customer should be asked to pay.
 - Real Cloudflare Turnstile Siteverify with exact production hostname
   and `lean_checkout` action. **Dummy test widgets will fail.**
 - Hashed-IP D1 order throttling (maximum 20 order attempts per hour per IP),
-  with daily scheduled cleanup; no raw IP address is stored in the table.
+  with scheduled cleanup every 15 minutes; no raw IP address is stored in the table.
 - Razorpay checkout HMAC verification against the order ID in D1,
   followed by a separate captured-payment API lookup.
 - A D1 entitlement token stored only as its SHA-256 hash; one
@@ -29,13 +29,13 @@ approved, no customer should be asked to pay.
 - A separate `dist/live-checkout.html` real-purchase page and
   `dist/live-recover.html` recovery page. The checkout page is fail-closed:
   no questionnaire, Razorpay or customer-data scripts load unless the
-  backend status approves launch. The public website does not link to it.
+  backend status approves launch. At readiness, public calls to action lead to checkout.
 - Separate webhook secret for Razorpay's raw-body signed event
   verification, deduplicated by Razorpay event ID.
 - Confirmed refund/dispute updates block further plan retrieval,
   including events that arrive before final payment verification.
-  **Partial refunds currently revoke plan access too:** this must agree
-  with the published customer policy before launch.
+  Full refunds and disputes revoke access. Partial refunds retain access by default.
+  Set REVOKE_ON_PARTIAL_REFUND=true to revoke access for confirmed partial refunds.
 - Mocked integration tests; no real transactions or stored credentials.
 
 ## Production D1 configured (separate deployed Worker, checkout disabled)
@@ -46,7 +46,7 @@ The new Cloudflare D1 database `leanislaw-orders-live` is now identified by
 The original `backend/live/wrangler.production.example.jsonc` is retained
 with its placeholder ID for future reference.
 
-**Database setup:** The original five tables were confirmed in `leanislaw-orders-live` only. Before using email collection and delivery, the owner must apply `backend/live/schema/0002_customer_email.sql` to **only** that live database, adding the customer email and delivery status columns.
+**Database setup:** The original five tables were confirmed in `leanislaw-orders-live` only. Before using email collection and delivery, the owner must apply `backend/live/schema/0002_customer_email.sql` and then 0003_server_fulfilment.sql to the live database after approvals. The dedicated paytest database uses the same migrations.
 Do not apply this schema to `leanislaw-orders-test`.
 
 **Deployed but not open for sales:** The separate real Worker exists, but the checkout must not be activated solely because it deploys. All payment flags remain false; email delivery setup and professional fitness content review are outstanding.
@@ -72,10 +72,9 @@ with an effective date rather than unfinished placeholders:
 - `/refund-policy.html`: no voluntary change-of-mind refunds after
   delivery; legally required exceptions, handling targets and disputes.
 
-**Important:** Complete text is not the same as legal/compliance approval.
-A full, publishable business correspondence address (including any postal
-PIN required) has not been provided; the owner's description supplies
-only Sukapur, New Panvel. The merchant and qualified reviewer must
+**Review pending.** The site lists the business locality of Sukapur, New Panvel.
+Confirm the principal business location disclosure before publication.
+See the [review notes](../../LAUNCH-REVIEW.md). The merchant and qualified reviewer must
 confirm policy accuracy, provider-specific timelines and the product's
 fitness/nutrition risk disclosures. Keep `POLICY_PAGES_PUBLISHED=false`
 until this review and technical email testing are complete.
@@ -93,8 +92,7 @@ misrepresentation. Indian consumer/e-commerce protections cover digital
 products. The policy is **still a draft** pending legal and operational
 review; reimbursement procedures, complaint-handling service levels and
 payment-method refund processing timelines must be confirmed before launch.
-The current webhook code revokes the saved plan even for partial refunds;
-review this behavior before switching on real payments.
+The default webhook policy retains access after partial refunds and revokes it after a full refund or dispute.
 
 `POLICY_PAGES_PUBLISHED=false` and `LIVE_PAYMENTS_ENABLED=false` remain
 unchanged. Do not use a blanket "no refunds under any circumstances" claim.
@@ -199,3 +197,24 @@ Official docs:
 - https://razorpay.com/security/checklist
 - https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
 - https://developers.cloudflare.com/d1/reference/migrations/
+
+## Testing the complete purchase
+
+Follow [the launch checklist](../../LAUNCH.md) for both deployments, dashboard events and support resends.
+The same code runs on the fixed payments-test hostname with a distinct PAYTEST_DB binding,
+test Razorpay keys and a designated test inbox. Each page of its PDF contains the test order reference.
+On both deployments the worker snapshots the reduced plan at checkout. Signed captures, the browser
+and scheduled reconciliation use that snapshot. Pending unpaid snapshots expire after seven days.
+For new paid orders, saving the final plan and clearing the matching temporary copy happen
+in a single D1 batch. An interrupted write retains the draft for a retry. The saved plan is
+structured data. The PDF writer renders the email attachment and downloads from this data.
+Existing saved purchases keep their original choices when future templates change.
+The first scheduled run after expiry clears the unpaid snapshot even when payment credentials
+are unavailable. The order record still retains the email address and profile digest. This
+is a snapshot cleanup, not an erasure of the entire order. The privacy wording awaits review.
+An interrupted payment confirmation can be retried in the original tab without another
+order. The payment result is held in memory only. If the tab closes, email delivery and
+reconciliation still operate independently. Support should check the original order first.
+Verification issues a private code and stores its digest. The email contains the PDF only.
+Support can retry delivery through POST /api/admin/resend-email using a private ADMIN_TOKEN.
+A successful explicit resend uses its own signed delivery generation. Routine retries reuse that generation.

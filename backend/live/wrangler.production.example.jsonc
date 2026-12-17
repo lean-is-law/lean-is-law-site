@@ -12,6 +12,8 @@
     }
   ],
   "vars": {
+    "PAYMENT_MODE": "live",
+    "REVOKE_ON_PARTIAL_REFUND": "false",
     "LIVE_PAYMENTS_ENABLED": "false",
     "CONTENT_REVIEW_APPROVED": "false",
     "POLICY_PAGES_PUBLISHED": "false",
@@ -26,7 +28,7 @@
   },
   "triggers": {
     "crons": [
-      "17 3 * * *"
+      "*/15 * * * *"
     ]
   }
 }

@@ -11,7 +11,7 @@ let editSnapshot = null;
 const CHOICES = {
   limitations:[['none','No known limitations','Nothing I currently need to flag.'],['yes','Yes','A condition, injury, pain, or professional advice affects my activity.'],['unsure','I’m not sure','I would want someone to review this first.']],
   goal:[['muscle','Build muscle','Make building muscle my main focus.'],['strength','Get stronger','Focus on improving my strength.'],['fitness','Improve general fitness','Build a more active, consistent routine.'],['weight','Manage body weight','Make body-weight management my main focus.']],
-  experience:[['new','Just starting','I’m new to structured workouts, or returning after a long break.'],['some','Some experience','I know the basics, but my routine is not consistent yet.'],['regular','Training regularly','I already follow a regular training routine.']],
+  experience:[['new','Beginner','I am starting, returning after a break or still learning the basics.'],['some','Intermediate','I can perform the basics with control and use familiar equipment.'],['regular','Advanced','I train consistently and have learned more demanding lifts with a coach.']],
   equipment:[['bodyweight','Home, without equipment','Use the space and equipment I already have: just myself.'],['dumbbells','Home, with dumbbells','Dumbbells are my main equipment.'],['gym','At a gym','I have access to a range of gym equipment.'],['other','Something else','I’ll describe what is available.']],
   activity:[['sitting','Mostly sitting','Most of my day is spent seated.'],['mixed','Sitting and walking','A mixture of desk time and moving around.'],['standing','Mostly on my feet','I spend much of the day standing or walking.'],['physical','Physically demanding work','My day includes a lot of physical effort.']],
   diet:[['vegetarian','Vegetarian','Dairy is okay; no meat, fish, or eggs.'],['eggs','Vegetarian + eggs','Eggs and dairy are okay; no meat or fish.'],['vegan','Vegan','No animal products.'],['mixed','Mixed diet','Meat, fish, eggs, and dairy can be included.']],
@@ -87,7 +87,7 @@ function stepMarkup() {
     case 2:return heading('A little more specific.','Use actual numbers for your fictional profile, so small differences are captured accurately.')+
       `<div class="input-grid">${numberField('height','Height','cm',{min:50,max:300,step:'0.1'})}${numberField('weight','Weight','kg',{min:10,max:500,step:'0.1'})}</div>`+
       `<p class="field-help">Measurements will be used only in the calculations that need them. This preview does not calculate calorie targets.</p>`;
-    case 3:return heading('Where are you starting from?','Choose the answer that best describes your recent training.')+choices('experience',CHOICES.experience,'Training experience');
+    case 3:return heading('Where are you starting from?','Choose by technique and confidence. If unsure, choose the easier level.')+choices('experience',CHOICES.experience,'Training experience');
     case 4:return heading('Make room for real life.','A useful plan needs to fit the time you actually have.')+
       choices('days',Array.from({length:6},(_,i)=>[String(i+1),String(i+1)]),'Training days per week',{compact:true})+
       choices('minutes',[['20','20 min'],['30','30 min'],['45','45 min'],['60','60 min']],'Time per session',{compact:true});

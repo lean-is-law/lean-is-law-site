@@ -1,0 +1,76 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const fs=require('node:fs');
+const engine=require('../dist/personalization-v1.js');
+const details=require('../dist/plan-details.js');
+const pdf=require('../dist/plan-pdf.js');
+const base={age:30,limitations:'none',goal:'muscle',height:170,weight:70,experience:'new',days:3,
+  minutes:30,equipment:'dumbbells',equipmentOther:'',activity:'sitting',diet:'vegetarian',
+  allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:200,obstacle:'consistency'};
+const build=changes=>details.enrich(engine.build({...base,...changes}));
+const goals=['muscle','strength','fitness','weight'];
+// Group common names for the same food. Test the actual printed meals, including alternatives.
+const families=[
+  /paneer/i,/\b(eggs?|omelette)\b/i,/\b(soy|soya|tofu)\b/i,/chicken/i,/\bfish\b/i,
+  /\b(chickpeas?|chana|chole|besan)\b/i,/\b(rajma|kidney beans?)\b/i,
+  /\b(dal|dhal|lentils?|sambar|moong|masoor|toor|khichdi)\b/i,
+  /\b(milk|curd|raita|yogh?urt)\b/i,/\bpeanuts?\b/i,
+  /\b(rice|pulao|khichdi)\b/i,/\b(roti|rotis)\b/i,/\boats\b/i,/\bmillet\b/i
+];
+test('whole-day menus avoid repeated featured ingredients for every diet, budget and prep option',()=>{
+  const menus=new Set();
+  for(const goal of goals)for(const diet of ['vegetarian','eggs','vegan','mixed'])
+    for(const prep of ['10','20','40','flexible'])for(const budget of ['',0,150,199,200,250,299,300,350,100000]){
+      const model=build({goal,diet,prep,budget});
+      assert(pdf.eligible(model));assert.equal(model.food.days.length,7);
+      const grid=model.food.days.map(day=>[day.breakfast,day.lunch,day.dinner]);
+      assert.equal(new Set(grid.flat()).size,21,'Duplicate dish in '+diet+' '+budget);
+      for(const meals of grid){
+        const description=meals.join(' / ');
+        assert(meals.every(meal=>typeof meal==='string'&&meal.length>0));
+        for(const pattern of families)assert(meals.filter(s=>pattern.test(s)).length<=1,description+' repeats '+pattern);
+        if(diet!=='mixed')assert.doesNotMatch(description,/chicken|fish|meat/i);
+        if(['vegetarian','vegan'].includes(diet))assert.doesNotMatch(description,/\beggs?\b|omelette/i);
+        if(diet==='vegan')assert.doesNotMatch(description,/paneer|curd|milk|raita|ghee|cheese|butter|yogurt/i);
+      }
+      menus.add(JSON.stringify(grid));
+    }
+  assert.equal(menus.size,48);
+});
+test('all 3456 training profiles use the selected level, matching cues and appropriate movement units',()=>{
+  const beginner=new Set(['Chair sit-to-stand','Glute bridge','Wall push-up','Wall shoulder-blade slide',
+    'Seated shoulder-blade squeeze','Seated row machine with guidance','Heel slide','Supported step-back tap']);
+  const levels={new:'Beginner',some:'Intermediate',regular:'Advanced'};
+  const app=fs.readFileSync(require.resolve('../dist/app.js'),'utf8');
+  for(const label of Object.values(levels))assert(app.includes("'"+label+"'"));
+  let checked=0;
+  for(const goal of goals)for(const experience of Object.keys(levels))
+    for(const equipment of ['bodyweight','dumbbells','gym'])for(let days=1;days<=6;days++)
+      for(const minutes of [20,30,45,60])for(const activity of ['sitting','mixed','standing','physical']){
+        const m=build({goal,experience,equipment,days,minutes,activity});
+        assert.equal(m.workout.level,levels[experience]);assert(pdf.eligible(m));
+        for(const day of m.workout.schedule)for(const e of day.exercises){
+          assert(e.technique&&e.easier);
+          if(experience==='new')assert(beginner.has(e.name),e.name);
+          if(/barbell|bench press|deadlift/i.test(e.name)){
+            assert.equal(experience,'regular');assert.match(e.technique,/coach/i);
+          }
+          if(e.pattern==='carry'||/hold|plank/i.test(e.name))assert.doesNotMatch(e.repetitions,/rep/i);
+          if(e.name==='Glute bridge')assert.match(e.technique,/on your back/);
+          if(equipment==='bodyweight')assert.doesNotMatch(e.name,/machine|dumbbell|barbell|cable/i);
+        }
+        checked++;
+      }
+  assert.equal(checked,3456);
+});
+test('the same gym profile produces three different difficulty levels in the rendered PDF',()=>{
+  for(const [experience,label,example] of [['new','Beginner','Chair sit-to-stand'],['some','Intermediate','Leg press machine'],['regular','Advanced','Barbell squat']]){
+    const plan=build({experience,equipment:'gym',minutes:45});
+    const text=Buffer.from(pdf.exportDocument(plan)).toString('latin1');
+    assert(text.includes(label)&&text.includes(example));
+    assert(text.includes(plan.food.days[0].dinner));
+    if(experience!=='regular')assert.doesNotMatch(text,/barbell|bench press|deadlift/i);
+    assert.deepEqual(pdf.exportDocument(plan),pdf.exportDocument(build({experience,equipment:'gym',minutes:45})));
+  }
+});

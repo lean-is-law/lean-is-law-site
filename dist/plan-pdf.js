@@ -48,7 +48,7 @@
     return out.length?out:[''];
   };
   class Canvas{
-    constructor(approved=false){this.pages=[];this.ops=null;this.y=95;this.approved=approved;}
+    constructor(approved=false,testOrder=null){this.testOrder=testOrder;this.pages=[];this.ops=null;this.y=95;this.approved=approved;}
     box(x,top,width,height,color){
       this.ops.push(rgb(color)+' rg '+[x,H-top-height,width,height].map(n).join(' ')+' re f');
     }
@@ -65,7 +65,11 @@
       this.box(0,0,W,7,red);
       this.text('LL',M,29,17,red,true);
       this.text(this.approved?'LEAN IS LAW / PERSONALISED PLAN':'LEAN IS LAW / PERSONAL PLAN PREVIEW',M+33,35,8.5,black,true);
-      this.rule(64);
+      if(this.testOrder){
+        this.box(M,53,W-M*2,24,red);
+        this.text('TEST - NOT FOR SALE',M+8,58,11,white,true);
+        this.text('Test order '+this.testOrder,M+180,59,9,white);
+      }else this.rule(64);
       this.y=86;
     }
     enough(height=20){
@@ -146,10 +150,10 @@
       p.age>=18&&p.age<65&&p.limitations==='none'&&
       p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&p.equipment!=='other');
   }
-  function exportDocument(model){
+  function exportDocument(model,{testOrder=model.testOrder}={}){
     if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
     const approved=model.details.suitableForSale===true;
-    const w=new Canvas(approved),p=model.profile,guide=model.details;
+    const w=new Canvas(approved,testOrder),p=model.profile,guide=model.details;
     w.page();
     w.box(M,88,W-M*2,197,black);
     w.text('YOUR WEEK.',M+23,115,35,white,true);
@@ -161,7 +165,7 @@
     w.notice(approved?'Your personal plan is based on the answers you supplied. Use the guidance safely and seek professional help for injuries, pain or medical concerns.':'Development copy only. This is not a reviewed fitness or nutrition prescription. No payment or one-use entitlement is attached.');
     w.heading('Your starting profile');
     [
-      ['Goal',p.goal],['Equipment',p.equipment],['Experience',p.experience],
+      ['Goal',p.goal],['Equipment',p.equipment],['Experience',model.workout.level||p.experience],
       ['Time available',p.days+' days x '+p.minutes+' min'],['Eating pattern',p.diet],
       ['Food preparation',p.prep==='flexible'?'Flexible':p.prep+' min'],
       ['Example budget',p.budget==null?'Not provided':'Rs. '+p.budget+' per day'],
@@ -196,11 +200,12 @@
       w.lines('Warm-up '+day.warmUpMinutes+' min; up to '+day.availableMinutes+
         ' min available.',{size:9.3,color:gray,after:11});
       day.exercises.forEach((ex,i)=>{
-        w.enough(65);
+        w.enough(model.workout.level?115:65);
         w.lines((i+1)+'. '+ex.name,{size:10.7,bold:true,leading:15,after:3});
         w.lines(ex.sets+' sets x '+ex.repetitions+'; '+ex.restSeconds+
           ' sec rest.',{size:9.4,color:red,leading:13,after:3});
         if(ex.technique)w.lines('How: '+ex.technique,{size:9.1,leading:13,after:3});
+        if(model.workout.level&&ex.note)w.lines(ex.note,{size:9.1,leading:13,after:3});
         if(ex.easier)w.lines('Easier option: '+ex.easier,{size:9,color:gray,leading:13,after:9});
       });
       w.rule(w.y);w.y+=14;
