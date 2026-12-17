@@ -150,9 +150,10 @@
       p.age>=18&&p.age<65&&p.limitations==='none'&&
       p.allergyStatus==='none'&&!p.allergies&&!p.avoid&&p.equipment!=='other');
   }
-  function exportDocument(model,{testOrder=model.testOrder}={}){
+  function exportDocument(model,{testOrder=model.testOrder,preview=false}={}){
     if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
-    const approved=model.details.suitableForSale===true;
+    // A test order or a free preview must never carry a purchase label.
+    const approved=model.details.suitableForSale===true && !testOrder && !preview;
     const w=new Canvas(approved,testOrder),p=model.profile,guide=model.details;
     w.page();
     w.box(M,88,W-M*2,197,black);
@@ -175,7 +176,10 @@
     w.lines('Age, height and weight are recorded but are not used here to invent medical suitability, calories or serving sizes.',{size:9.3,leading:14});
     w.page();
     w.heading('01 / Workout calendar');
-    w.lines(model.workout.guidance,{size:9.8,leading:14,after:15});
+    // Keep the saved plan intact. Remove only the known pre-launch notes on paid copies.
+    const guidance=model.workout.guidance;
+    w.lines(approved?guidance?.replace(' This schedule needs professional review before customer use.',''):guidance,
+      {size:9.8,leading:14,after:15});
     model.workout.schedule.forEach(day=>{
       w.enough(33);
       w.text(day.day,M,w.y,10,black,true);
@@ -213,7 +217,9 @@
     if(guide.exerciseGuidance){
       w.heading('03 / Practice and progression');
       w.notice(guide.exerciseGuidance.effort);
-      w.lines(guide.exerciseGuidance.progress,{size:9.8,leading:14,after:10});
+      const progress=guide.exerciseGuidance.progress;
+      w.lines(approved?progress?.replace('as draft examples','as starting points'):progress,
+        {size:9.8,leading:14,after:10});
     }
     if(guide.weeks&&guide.weeks.length){
       w.heading('04 / Four-week outline');
@@ -250,7 +256,7 @@
         w.enough(52);w.title(pair[0]);
         w.lines(pair[1],{size:9.7,leading:14,after:10});
       });
-      w.notice(d.warning);
+      w.notice(approved?d.warning?.replace(' The menus need dietitian review before a paid launch.',''):d.warning);
     }
     if(model.habit){
       w.heading('07 / Your consistency checklist');
@@ -259,13 +265,14 @@
         w.lines((i+1)+'. '+value,{size:9.8,leading:14,after:8}));
     }
     w.heading(approved?'How to use this plan':'Not yet ready for customer sales');
-    if(guide.boundaries)w.lines(guide.boundaries,{size:10,leading:14,after:10});
+    if(guide.boundaries)w.lines(approved?guide.boundaries.replace(/^Demo only\. /,''):guide.boundaries,
+      {size:10,leading:14,after:10});
     w.lines(approved?'This is the plan associated with your verified purchase. Refer to the support and refund information on the website if something is incorrect. Do not train through pain or use this plan as a substitute for medical care.':'The model still requires qualified trainer and dietitian review. Razorpay checkout, verified order storage and one-purchase-one-plan controls are not connected. This PDF was created locally with no paid AI service.',{size:9.7,leading:14,after:11});
     w.lines('Rules: '+model.rulesVersion+' / Details: '+guide.version,{size:8.6,color:gray});
     return w.bytes();
   }
-  function download(model,filename='lean-is-law-plan-preview.pdf'){
-    const bytes=exportDocument(model);
+  function download(model,filename='lean-is-law-plan-preview.pdf',options){
+    const bytes=exportDocument(model,options);
     if(typeof Blob==='undefined'||typeof URL==='undefined'||!URL.createObjectURL)
       throw Error('Your browser does not support direct PDF downloads.');
     const url=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
