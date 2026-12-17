@@ -74,6 +74,28 @@ Refresh staging. Repeat steps 6–9 with test credentials. Leave the checkbox em
 
 ## B. Before real money — owner only
 
+### Owner command for the reviewed December release
+
+Use this on the original Windows computer from the checkout-work directory. It uses the local Node and Wrangler installation, a full Git checkout and the Cloudflare account already signed in on that computer. Complete the reviews and account setup below before opening. Use this command in place of manually editing the approval settings and deploying steps 4 and 5. Do not repeat database or secret setup already verified.
+
+```powershell
+& "..\Tools\node.exe" ".\scripts\owner-launch.mjs" --check
+& "..\Tools\node.exe" ".\scripts\owner-launch.mjs" --open
+```
+
+- `--check` runs public read-only checks while paused. `--open` repeats them, checks the names of the eight Cloudflare secrets and asks about the five release decisions individually. Confirm only completed items. A pending review, a failed test or an unresolved policy decision means stop. Press Enter to decline. A readiness check cannot validate the secret values, prove delivery of a real purchase or provide legal approval.
+- The tool uses the reviewed code and website from commit `5befe9a` and refuses to open if those inputs differ. It stores your confirmations and date under `%LOCALAPPDATA%\LeanIsLaw`. It builds temporary release copies for Cloudflare. Git files, staging settings, saved orders and existing keys stay unchanged.
+- Cloudflare may ask about replacing remote configuration. Check the target names are `leanislaw-payments-live` and `leanislaw`. Leave the window open. The service is deployed with sales paused, followed by the website. After verifying both, the tool asks for `OPEN 99`. This allows real customers to pay ₹99. Press Enter to leave sales paused. Only the final deployment enables new orders.
+- If final verification fails the tool attempts to restore the paused payment service. A closed window, interruption or failed restore can leave the status unknown. Check the [live status](https://leanislaw-payments-live.therealaarkay.workers.dev/api/status) and pause if needed. Never retry a customer charge to diagnose a failed confirmation.
+
+To pause this release on the same computer, run this from checkout-work. Keep the approval record and the full Git history available.
+
+```powershell
+& "..\Tools\node.exe" ".\scripts\owner-launch.mjs" --pause
+```
+
+**Future updates** — The tracked site and production config still contain the pre-launch defaults. Publishing the tracked site through GitHub after opening can replace the owner-approved website and block checkout. Publishing the original payment config can also interrupt delivery. Finish any planned main-branch updates before opening. For later changes, pause first, review the new version and publish matching website and payment builds. Do not redeploy this December version over a newer release.
+
 1. Have a qualified trainer and dietitian review the workout and nutrition material. **TODO(owner)** record their approval, the approved rules version and review date. Only then update the content’s `suitableForSale` and the real `APPROVED_RULES_VERSION` to match the generated model. Review the security and policy findings, confirm the seven-day cleanup wording and resolve the remaining legal and operating questions. Verify the principal business address before publishing it. See the [review notes and complaint procedure](LAUNCH-REVIEW.md).
 2. Back up the live database. Check its current columns and migration history before applying changes. Earlier releases supported manual SQL setup.
 
