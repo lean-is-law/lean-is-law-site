@@ -15,7 +15,7 @@ const CHOICES = {
   equipment:[['bodyweight','Home, without equipment','Use the space and equipment I already have: just myself.'],['dumbbells','Home, with dumbbells','Dumbbells are my main equipment.'],['gym','At a gym','I have access to a range of gym equipment.'],['other','Something else','I’ll describe what is available.']],
   activity:[['sitting','Mostly sitting','Most of my day is spent seated.'],['mixed','Sitting and walking','A mixture of desk time and moving around.'],['standing','Mostly on my feet','I spend much of the day standing or walking.'],['physical','Physically demanding work','My day includes a lot of physical effort.']],
   diet:[['vegetarian','Vegetarian','Dairy is okay; no meat, fish, or eggs.'],['eggs','Vegetarian + eggs','Eggs and dairy are okay; no meat or fish.'],['vegan','Vegan','No animal products.'],['mixed','Mixed diet','Meat, fish, eggs, and dairy can be included.']],
-  allergyStatus:[['none','None known','This fictional profile has no known food allergies.'],['yes','Yes','Food choices need an individual review.'],['unsure','I’m not sure','Hold food examples until this is checked.']],
+  allergyStatus:[['none','None known','You have no known food allergies.'],['yes','Yes','Food choices need an individual review.'],['unsure','I’m not sure','Hold food examples until this is checked.']],
   prep:[['10','Up to 10 minutes'],['20','Up to 20 minutes'],['40','Up to 40 minutes'],['flexible','Flexible']],
   obstacle:[['consistency','Staying consistent'],['time','Finding enough time'],['knowledge','Knowing what to do'],['food','Making food choices']]
 };
@@ -26,11 +26,6 @@ const YOUTH_GOALS = [
   ['sport','Support my sport','Make activity fit around the sport I enjoy.']
 ];
 const TOPICS=['About you','Your goal','Measurements','Experience','Your time','Equipment','Daily activity','Food choices','Practical needs','Review answers'];
-const SAMPLE_PROFILES={
-  home:{age:'26',limitations:'none',goal:'muscle',height:'172',weight:'70',experience:'new',days:'3',minutes:'30',equipment:'dumbbells',equipmentOther:'',activity:'sitting',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:'200',obstacle:'consistency'},
-  gym:{age:'34',limitations:'none',goal:'strength',height:'180',weight:'82',experience:'regular',days:'4',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'time'},
-  six:{age:'28',limitations:'none',goal:'muscle',height:'175',weight:'75',experience:'regular',days:'6',minutes:'45',equipment:'gym',equipmentOther:'',activity:'mixed',diet:'mixed',allergyStatus:'none',allergies:'',avoid:'',prep:'40',budget:'350',obstacle:'consistency'}
-};
 
 const $ = id => document.getElementById(id);
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -42,10 +37,10 @@ const goalChoices = () => isYouth()?YOUTH_GOALS:CHOICES.goal;
 const needsReview = () => answers.limitations==='yes' || answers.limitations==='unsure';
 function youthNote() {
   if(!isYouth())return '';
-  return `<div class="info-box"><strong>A plan for a growing person.</strong>The 12–17 route needs its own activity and food content, with guardian involvement. This first adult starter library does not produce a youth workout or dieting plan. This preview uses fictional answers only.</div>`;
+  return `<div class="info-box"><strong>A plan for a growing person.</strong>The 12–17 route needs its own activity and food content, with guardian involvement. This first adult starter library does not produce a youth workout or dieting plan. </div>`;
 }
 function olderNote() {
-  return ageIsInRange() && Number(answers.age)>=65 ? '<div class="info-box"><strong>A different starting point.</strong>The first draft library covers ages 18–64. Ages 65–110 remain accepted, but need a separate approach that accounts for balance, mobility and individual ability. This is a limit of our current library, not a statement that older people cannot exercise.</div>' : '';
+  return ageIsInRange() && Number(answers.age)>=65 ? '<div class="info-box"><strong>A different starting point.</strong>The PDF plan covers ages 18–64. Ages 65–110 remain accepted, but need a separate approach that accounts for balance, mobility and individual ability. This is a limit of our current library, not a statement that older people cannot exercise.</div>' : '';
 }
 
 function choices(name,items,legend,{columns=false,compact=false}={}) {
@@ -78,15 +73,15 @@ function reviewMarkup(editable=true) {
 }
 function stepMarkup() {
   switch(currentStep) {
-    case 0:return heading('Let’s start with you.','Use a fictional profile for this first preview. There is no need to enter a name or contact details.')+
+    case 0:return heading('Let’s start with you.','Choose your own answers. Please leave out medical details.')+
       numberField('age','Age','years',{min:12,max:110,help:'Enter an age from 12 to 110. Younger people need their own approach to activity and nutrition.'})+
       `<div id="youth-note">${youthNote()}${olderNote()}</div>`+
       choices('limitations',CHOICES.limitations,'Does anything affect the activity you can do?')+
-      `<div class="info-box" id="scope-message" ${needsReview()?'':'hidden'}><strong>This profile needs a review.</strong>You can finish the sample questionnaire. A future live service would need to check suitability before offering a standard plan.</div>`;
+      `<div class="info-box" id="scope-message" ${needsReview()?'':'hidden'}><strong>This profile needs a review.</strong>This profile is outside our automatic plan service.</div>`;
     case 1:return heading('What is your main goal?',isYouth()?'Choose an activity goal you enjoy. The youth version will focus on skills, confidence, and balanced habits.':'Choose the focus that matters most right now. It will help us decide what the plan should prioritise.')+choices('goal',goalChoices(),'Your main focus');
-    case 2:return heading('A little more specific.','Use actual numbers for your fictional profile, so small differences are captured accurately.')+
+    case 2:return heading('A little more specific.','Enter your height and weight using the units shown.')+
       `<div class="input-grid">${numberField('height','Height','cm',{min:50,max:300,step:'0.1'})}${numberField('weight','Weight','kg',{min:10,max:500,step:'0.1'})}</div>`+
-      `<p class="field-help">Measurements will be used only in the calculations that need them. This preview does not calculate calorie targets.</p>`;
+      `<p class="field-help">Measurements will be used only in the calculations that need them. Your PDF does not include calorie targets.</p>`;
     case 3:return heading('Where are you starting from?','Choose by technique and confidence. If unsure, choose the easier level.')+choices('experience',CHOICES.experience,'Training experience');
     case 4:return heading('Make room for real life.','A useful plan needs to fit the time you actually have.')+
       choices('days',Array.from({length:6},(_,i)=>[String(i+1),String(i+1)]),'Training days per week',{compact:true})+
@@ -94,19 +89,19 @@ function stepMarkup() {
     case 5:return heading('What can you work with?','Your plan should use equipment you can actually access.')+choices('equipment',CHOICES.equipment,'Your training setup')+
       `<div id="equipment-extra" ${answers.equipment==='other'?'':'hidden'}>${textField('equipmentOther','What equipment is available?','For example: resistance bands and a bench')}</div>`;
     case 6:return heading('What happens outside workouts?','Think about a typical day at work, home, or university.')+choices('activity',CHOICES.activity,'Your usual daily activity');
-    case 7:return heading('Food that fits your life.','Start with your usual eating pattern, then add any exclusions for this sample profile.')+
+    case 7:return heading('Food that fits your life.','Start with your usual eating pattern, then add any exclusions you have.')+
       choices('diet',CHOICES.diet,'Eating pattern',{columns:true})+
       choices('allergyStatus',CHOICES.allergyStatus,'Any known food allergies?')+
-      textField('allergies','Allergy details (optional)','For example: peanuts','Use made-up details. Yes, unsure, or any written exclusion will hold meal examples for review.')+
+      textField('allergies','Allergy details (optional)','For example: peanuts','Do not enter medical details. Any allergy or exclusion prevents automatic checkout.')+
       textField('avoid','Other foods to avoid (optional)','For example: mushrooms');
     case 8:return heading('Let’s make it practical.',isYouth()?'Think about your family’s usual meals. A parent or guardian can help with these answers; the budget is optional.':'Time, budget, and daily habits matter when putting a plan together.')+
       choices('prep',CHOICES.prep,'Time available to prepare one meal',{columns:true})+
       numberField('budget','Approximate daily food budget','₹',{min:0,max:100000,optional:true,help:'For one person, per day. Leave blank if you are not sure.'})+
       choices('obstacle',CHOICES.obstacle,'What is the biggest difficulty?',{columns:true});
-    case 9:return heading('Does this sound like you?','Review the sample profile. Use Edit to change an answer before finishing.')+
+    case 9:return heading('Does this sound like you?','Check your answers. Use Edit to change an answer before finishing.')+
       youthNote()+olderNote()+
-      (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>This profile includes a possible limitation. No exercise or nutrition advice is generated in this preview.</div>`:'')+
-      reviewMarkup()+`<p class="review-note">In the paid version, we will add a separate confirmation before creating the one plan included with a purchase. That purchase restriction is not active in this preview.</p>`;
+      (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>This profile includes a possible limitation. No exercise or nutrition advice is generated for this profile.</div>`:'')+
+      reviewMarkup()+`<p class="review-note">One purchase saves one plan. You can edit answers before payment.</p>`;
     default:return '';
   }
 }
@@ -116,13 +111,11 @@ function updateGlance() {
 }
 function render(focus=false) {
   document.body.classList.remove('showing-outline');
-  $('sample-menu').hidden=true;
-  $('sample-toggle').setAttribute('aria-expanded','false');
   $('form-error').hidden=true;
   $('form-error').textContent='';
   $('step-content').innerHTML=finished?completedMarkup():stepMarkup();
-  $('step-count').textContent=finished?'Preview complete':`Step ${currentStep+1} of 10`;
-  $('step-topic').textContent=finished?'Sample profile':TOPICS[currentStep];
+  $('step-count').textContent=finished?'Answers complete':`Step ${currentStep+1} of 10`;
+  $('step-topic').textContent=finished?'Your profile':TOPICS[currentStep];
   $('progress').setAttribute('aria-valuenow',String(finished?10:currentStep+1));
   $('progress-fill').style.width=`${finished?100:(currentStep+1)*10}%`;
   $('back-button').disabled=currentStep===0&&!editSnapshot;
@@ -134,14 +127,14 @@ function render(focus=false) {
 }
 function errorForStep(step) {
   switch(step) {
-    case 0:if(!ageIsInRange())return {name:'age',message:'Enter a whole-number age from 12 to 110.'};if(!answers.limitations)return {name:'limitations',message:'Choose whether this sample profile has a limitation to flag.'};break;
+    case 0:if(!ageIsInRange())return {name:'age',message:'Enter a whole-number age from 12 to 110.'};if(!answers.limitations)return {name:'limitations',message:'Choose whether you have an activity limitation.'};break;
     case 1:if(!goalChoices().some(option=>option[0]===answers.goal))return {name:'goal',message:'Choose a main goal for this age group to continue.'};break;
     case 2:if(!validNumber(answers.height,50,300))return {name:'height',message:'Enter a height between 50 and 300 cm. Check the unit is centimetres.'};if(!validNumber(answers.weight,10,500))return {name:'weight',message:'Enter a weight between 10 and 500 kg. Check the unit is kilograms.'};break;
     case 3:if(!answers.experience)return {name:'experience',message:'Choose the experience level for this profile.'};break;
     case 4:if(!answers.days)return {name:'days',message:'Choose the number of training days.'};if(!answers.minutes)return {name:'minutes',message:'Choose the time available for each session.'};break;
     case 5:if(!answers.equipment)return {name:'equipment',message:'Choose the equipment available.'};if(answers.equipment==='other'&&!answers.equipmentOther.trim())return {name:'equipmentOther',message:'Add a short description of the available equipment.'};break;
     case 6:if(!answers.activity)return {name:'activity',message:'Choose a typical daily activity level.'};break;
-    case 7:if(!answers.diet)return {name:'diet',message:'Choose an eating pattern.'};if(!CHOICES.allergyStatus.some(option=>option[0]===answers.allergyStatus))return {name:'allergyStatus',message:'Choose whether this sample profile has any known food allergies.'};break;
+    case 7:if(!answers.diet)return {name:'diet',message:'Choose an eating pattern.'};if(!CHOICES.allergyStatus.some(option=>option[0]===answers.allergyStatus))return {name:'allergyStatus',message:'Choose whether you have any known food allergies.'};break;
     case 8:if(!answers.prep)return {name:'prep',message:'Choose the time available to prepare a meal.'};if(answers.budget!==''&&!validNumber(answers.budget,0,100000))return {name:'budget',message:'Enter a budget from ₹0 to ₹100,000, or leave it blank.'};if(!answers.obstacle)return {name:'obstacle',message:'Choose the biggest difficulty for this profile.'};break;
   }
   return null;
@@ -153,12 +146,12 @@ function showError(error) {
   if(field){field.setAttribute('aria-invalid','true');field.focus();}
 }
 function completedMarkup() {
-  return `<div class="complete-intro"><div class="completion-symbol" aria-hidden="true">✓</div><p class="complete-kicker">Your answers, together</p>${heading('Ready to build your draft.','The plan builder combines your answers using our prepared content and rules. You can explore the result or check your profile below.')}</div>`+
-    `<div class="completion-note"><strong>Built from your choices.</strong><br>Experience, available time, equipment and food preferences shape the draft. It is a working example for review, not a finished paid plan.</div>`+
-    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">${window.LEAN_LIVE_CHECKOUT?'Continue to secure ₹99 checkout':window.LEAN_STAGING_ONLY?'Continue to ₹99 TEST checkout':'Build my personalised plan draft'}</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print sample answers</button></div>`+
+  return `<div class="complete-intro"><div class="completion-symbol" aria-hidden="true">✓</div><p class="complete-kicker">Your answers, together</p>${heading('Your profile is ready.','Check your answers below before continuing.')}</div>`+
+    `<div class="completion-note"><strong>Built from your choices.</strong><br>Your experience, available time, equipment and food preferences shape your plan.</div>`+
+    `<div class="completion-actions"><button type="button" id="view-outline" class="primary-button">${window.LEAN_LIVE_CHECKOUT?'Continue to secure ₹99 checkout':window.LEAN_STAGING_ONLY?'Continue to ₹99 TEST checkout':'Build my personalised plan draft'}</button><button type="button" id="edit-profile" class="secondary-button">Review or edit answers</button><button type="button" id="print-profile" class="secondary-button">Print my answers</button></div>`+
     youthNote()+olderNote()+
-    (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>The sample includes a possible health or activity limitation. It would need review before a live plan could be offered.</div>`:'')+
-    reviewMarkup(false)+`<button type="button" class="clear-button" id="clear-profile">Start a new sample</button><section class="plan-container" id="inline-plan" aria-label="Personalised plan draft" hidden></section>`;
+    (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>Your answers indicate a limitation. An automatic plan is unavailable.</div>`:'')+
+    reviewMarkup(false)+`<button type="button" class="clear-button" id="clear-profile">Start again</button><section class="plan-container" id="inline-plan" aria-label="Personalised plan" hidden></section>`;
 }
 
 $('intake-form').addEventListener('input',event=>{
@@ -196,14 +189,7 @@ $('back-button').addEventListener('click',()=>{
   if(editSnapshot){answers={...editSnapshot};editSnapshot=null;currentStep=9;render(true);return;}
   if(currentStep>0){currentStep--;render(true);}
 });
-$('sample-toggle').addEventListener('click',()=>{
-  $('sample-menu').hidden=!$('sample-menu').hidden;
-  $('sample-toggle').setAttribute('aria-expanded',String(!$('sample-menu').hidden));
-});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'){$('sample-menu').hidden=true;$('sample-toggle').setAttribute('aria-expanded','false');}});
 document.addEventListener('click',event=>{
-  const sample=event.target.closest('[data-sample]');
-  if(sample){answers={...SAMPLE_PROFILES[sample.dataset.sample]};currentStep=9;finished=false;editSnapshot=null;render(true);return;}
   const edit=event.target.closest('[data-edit]');
   if(edit){editSnapshot={...answers};currentStep=Number(edit.dataset.edit);finished=false;render(true);return;}
   if(event.target.closest('#view-outline')){const target=$('inline-plan');target.hidden=false;
@@ -238,8 +224,5 @@ document.addEventListener('click',event=>{
   if(event.target.closest('#edit-profile')){currentStep=9;finished=false;editSnapshot=null;render(true);return;}
   if(event.target.closest('#clear-profile')){answers={...EMPTY};currentStep=0;finished=false;editSnapshot=null;render(true);return;}
   if(event.target.closest('#print-profile')){window.print();return;}
-  if(!event.target.closest('#sample-menu')&&!event.target.closest('#sample-toggle')){$('sample-menu').hidden=true;$('sample-toggle').setAttribute('aria-expanded','false');}
 });
-const requestedSample=new URLSearchParams(window.location.search).get('sample');
-if(Object.hasOwn(SAMPLE_PROFILES,requestedSample)){answers={...SAMPLE_PROFILES[requestedSample]};currentStep=9;}
 render();

@@ -12,7 +12,7 @@ const details='dist/plan-details.js';
 const source=new Map([cfg,details,'dist/live-checkout-loader.js','dist/live-checkout.html','dist/start.html']
   .map(name=>[name,readFileSync(new URL('../../../'+name,import.meta.url))]));
 const vars=map=>JSON.parse(map.get(cfg)).vars;
-function fixture(answers=['YES','YES','YES','YES','YES','OPEN 99']){
+function fixture(answers=['YES','YES','YES','YES','YES','OPEN BOTH']){
   const calls=[],releases=[];
   return {source,calls,releases,log(){},preflight(){calls.push('preflight');},
     ask(){return answers.shift();},
@@ -34,6 +34,8 @@ test('a missing review or a failed preflight never publishes a release',async()=
   assert.throws(()=>releaseCopy(source,{}),/incomplete/);
 });
 test('an incomplete site check or an ordinary yes at the last question leaves sales paused',async()=>{
+  const legacy=fixture([...Array(5).fill('YES'),'OPEN 99']);
+  assert.equal(await launch(legacy),'Sales are paused.');
   const io=fixture(Array(6).fill('YES'));
   await launch(io);
   assert.deepEqual(io.calls,['preflight','confirmed','api false','site false','paused']);
@@ -54,6 +56,8 @@ test('mock owner release uses identical reviewed content for checkout and delive
   await launch(io);
   assert.deepEqual(io.calls,['preflight','confirmed','api false','site false','paused','api true','open']);
   const [paused,site,live]=io.releases;
+  assert.equal(vars(live).COACHING_ENABLED,'true');
+  assert.equal(vars(source).COACHING_ENABLED,'false');
   assert.equal(vars(source).LIVE_PAYMENTS_ENABLED,'false');
   assert.equal(vars(source).APPROVED_RULES_VERSION,'NO_APPROVED_MODEL_YET');
   assert.match(source.get(details).toString(),/suitableForSale:false/);
@@ -73,6 +77,10 @@ test('mock owner release uses identical reviewed content for checkout and delive
     const res=await app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/status',
       {headers:{Origin:env.PUBLIC_ORIGIN}}),env);
     const status=await res.json();
+    const availability=await app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/coaching/slots',
+      {headers:{Origin:env.PUBLIC_ORIGIN}}),env);
+    assert.equal(availability.status,phase==='open'?200:503);
+    if(phase==='open')assert.equal((await availability.json()).amount,49900);
     assert(validStatus(status,phase),phase+' '+status.missingGates);
     assert(!validStatus({...status,amountPaise:1},phase));
     assert(!validStatus({...status,mode:'test'},phase));

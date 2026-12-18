@@ -3,7 +3,7 @@
 (async () => {
   const main = document.querySelector('main#main');
   if (!main) return;
-  const names = ['hero', 'principles', 'benefits', 'sample', 'steps', 'price', 'faq', 'closing'];
+  const names = ['hero', 'principles', 'benefits', 'coaching', 'steps', 'price', 'faq', 'closing'];
   const sections = Object.fromEntries(names.map(name => [name, main.querySelector('[data-layout-section="' + name + '"]')]));
   const safeImage = path => typeof path === 'string' && /^\/assets\/[a-zA-Z0-9_./-]+\.(png|jpe?g|webp|svg)$/i.test(path) && !path.includes('..');
 
@@ -34,7 +34,7 @@
     const visibleKeys = {
       principles: 'show_principles',
       benefits: 'show_benefits',
-      sample: 'show_sample',
+      coaching: 'show_coaching',
       steps: 'show_steps',
       price: 'show_price',
       faq: 'show_faq',
@@ -44,7 +44,7 @@
       const section = sections[name];
       if (section && design[key] === false) section.hidden = true;
     }
-    const navTargets = {benefits:'#the-plan', steps:'#how-it-works', faq:'#questions'};
+    const navTargets = {coaching:'#coaching', benefits:'#the-plan', steps:'#how-it-works', faq:'#questions'};
     for (const [name, href] of Object.entries(navTargets)) {
       if (design[visibleKeys[name]] === false) {
         document.querySelectorAll('.main-nav a[href="' + href + '"]').forEach(link => { link.hidden = true; });

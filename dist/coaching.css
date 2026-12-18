@@ -1,0 +1,88 @@
+.session-band{background:#171516;color:white}
+.coaching-inner{display:grid;grid-template-columns:1.2fr 1fr;gap:8%;padding-block:80px;align-items:center}
+.coaching-inner h2{font-size:clamp(36px,4.2vw,64px);letter-spacing:-.055em;line-height:1.02;margin:20px 0}
+.coaching-inner p:not(.eyebrow){max-width:460px;color:#ddd;line-height:1.65}
+.coaching-inner .eyebrow,.cover span{color:#ff5360}
+.coach-offer{border-left:1px solid #ffffff30;padding-left:14%}
+.session-meta,.stats,.video,.actions,.calendar-row{display:flex;align-items:center;gap:16px}
+.session-meta strong,.stats strong{font-size:42px;letter-spacing:-.05em}
+.session-meta span,.stats span{font-size:14px;line-height:1.4}
+.coach-offer ol{padding-left:20px;margin:20px 0;line-height:2}
+.booking{background:#f6f5f4;color:#191819;font:16px Arial,sans-serif}
+.booking [hidden]{display:none!important}
+.booking .main-header{background:white;max-width:none;padding:18px max(5vw,20px);border-bottom:1px solid #e7e4e4}
+.booking .home-link{font-weight:bold;font-size:14px}
+.booking-grid{max-width:1110px;padding:0 24px;margin:clamp(28px,5vw,72px) auto 30px;display:grid;grid-template-columns:35fr 65fr;align-items:start;gap:28px}
+.session-card,.sheet{border:1px solid #e4e1df;border-radius:18px;overflow:hidden;background:white;box-shadow:0 8px 30px #24131406}
+.cover{background:linear-gradient(0deg,#130f11f5,transparent),linear-gradient(95deg,#160e0db0,transparent),url('/assets/training-space.png') center/cover;color:white;padding:112px 28px 28px}
+.cover p{font-weight:800;font-size:11px;letter-spacing:.15em;border-left:3px solid #ff4253;padding-left:9px}
+.cover h1{font:900 clamp(38px,4vw,54px)/.96 Arial;letter-spacing:-.06em;margin:14px 0 0}
+.stats,.session-card>p,.video{margin:22px 28px}
+.stats span{border-left:1px solid #ddd;padding-left:16px;font-weight:600}
+.video{border-top:1px solid #eee;padding-top:21px;font-weight:bold;font-size:14px;gap:10px}
+.video svg{color:var(--red,#d92535)}
+.sheet{padding:clamp(22px,3vw,44px)}
+.steps{padding:0;display:flex;list-style:none;margin:0 0 30px;gap:6px}
+.steps li{flex:1;border-top:3px solid #e8e5e5;padding-top:11px;font-size:13px;font-weight:700;color:#747073}
+.steps [aria-current]{color:#c31f32;border-color:currentColor}
+.booking h2{font-size:clamp(30px,3vw,38px);letter-spacing:-.045em;line-height:1.1;margin:0 0 8px;outline:none}
+.booking section p,.session-card>p{color:#635e61;line-height:1.55;font-size:15px}
+.booking section p{margin:7px 0 12px}
+.booking button,.booking input{font:inherit}
+.booking button{cursor:pointer;font-size:14px;font-weight:bold}
+.booking button:disabled{cursor:default;opacity:.52}
+.booking button:focus-visible,.booking input:focus-visible,.choice:focus-within{outline:3px solid #bd2038;outline-offset:3px}
+.calendar-row,.actions,.advance{justify-content:space-between}
+.calendar-row{margin:25px 0 12px}
+.calendar-row button,#times button,#dates button,.choice{border:1px solid #dfdbdc;border-radius:9px;background:white;color:inherit;min-height:46px}
+.calendar-row button{min-height:36px;width:38px;margin-left:6px;font-size:19px}
+#dates,#times,.options{display:grid;gap:8px;grid-template-columns:repeat(7,1fr)}
+#dates button{padding:12px 0;display:grid;gap:5px;text-align:center;font-weight:500;font-size:12px}
+#dates b{font-size:19px}
+#times{grid-template-columns:repeat(4,1fr)}
+.booking h3{font-size:16px;margin:26px 0 14px}
+.booking button[aria-pressed]:hover,.booking .choice:hover{border-color:#bc2336}
+.booking #dates [aria-pressed=true]{background:#201d1e;color:white;border-color:#201d1e}
+.booking #times [aria-pressed=true],.choice:has(:checked){color:#b41829;background:#fff2f3;border-color:currentColor}
+.booking .button{min-height:50px;border:none;background:#cf2034;color:white;border-radius:8px;padding-inline:20px;display:flex;align-items:center}
+.booking .button:hover:enabled{background:#b61929}
+.booking .advance{width:100%;margin-top:30px}
+.booking small,.agree,.booking footer{display:block;font-size:13px;color:#655f60;line-height:1.55;margin-top:10px}
+.booking footer{text-align:center;margin:24px 12px 45px}
+.booking footer a,.agree a,.back{color:#ae1728;text-decoration:underline;text-underline-offset:3px}
+.back{border:0;padding:8px 0;background:none}
+.booking fieldset{min-width:0;border:0;padding:0;margin:26px 0}
+.booking legend,.booking label[for=email]{font-size:16px;font-weight:bold;margin-bottom:12px;line-height:1.4}
+.options{grid-template-columns:1fr 1fr}
+.choice,.agree{display:flex;align-items:center;gap:10px;padding:10px 12px;font-size:14px;cursor:pointer}
+.booking input{accent-color:#ce1e33;flex-shrink:0;margin:0}
+.agree{align-items:start;margin:20px 0;padding:0}
+.agree input{margin-top:4px}
+.summary{margin:24px 0;padding:18px;background:#f6f5f4;border-radius:10px}
+.booking #email{display:block;border:1px solid #999;padding:12px;width:100%;border-radius:6px;margin-top:8px}
+.actions{margin-top:20px}
+#status:not(:empty){color:#a71726;font-size:15px;line-height:1.55;margin:18px 0 0}
+#reference{overflow-wrap:anywhere;font-size:14px}
+@media(max-width:800px){
+.coaching-inner,.booking-grid{grid-template-columns:1fr;gap:18px}
+.coaching-inner{padding-block:45px}
+.coach-offer{border:0;padding:0}
+.booking-grid{padding:0 14px;margin:18px auto}
+.session-card{display:grid;grid-template-columns:1fr auto;align-items:center;background:#191819;color:white}
+.cover{padding:22px 18px;background:none}
+.cover p{margin:0;font-size:10px}
+.cover h1{font-size:28px;margin-top:10px}
+.session-card>p{display:none}
+.stats{display:block;margin:16px}
+.stats strong{font-size:30px;display:block}
+.stats span{border:none;padding:0;font-size:12px}
+.video{grid-column:1/-1;margin:0;padding:12px 18px;border-color:#444;font-size:13px}
+.sheet{padding:22px 16px}
+#dates{gap:4px}
+#times{grid-template-columns:1fr 1fr}
+.steps{margin-bottom:22px}
+.options{grid-template-columns:1fr}
+.booking .home-link{font-size:12px}
+.booking .brand{font-size:15px}
+.booking .button{padding-inline:12px}
+}

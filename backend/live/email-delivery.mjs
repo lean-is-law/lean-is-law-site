@@ -65,6 +65,10 @@ export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThi
     filename:'lean-is-law-purchased-plan.pdf',
     pdf_base64:encodedPdf(PdfWriter.exportDocument(plan))
   };
+  return sendSignedMessage({message,env,fetcher,cryptoAPI});
+}
+export async function sendSignedMessage({message,env,fetcher,cryptoAPI}){
+  const orderId=message.order_id;
   const signature=await shaSignature(message,env.EMAIL_BRIDGE_SECRET,cryptoAPI);
   let resp=await fetcher(env.EMAIL_WEBAPP_URL,{
     method:'POST',

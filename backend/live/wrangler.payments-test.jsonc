@@ -13,6 +13,7 @@
   ],
   "vars": {
     "PAYMENT_MODE": "test",
+    "COACHING_ENABLED": "true",
     "TEST_RECIPIENT_EMAIL": "therealaarkay@gmail.com",
     "REVOKE_ON_PARTIAL_REFUND": "false",
     "PUBLIC_ORIGIN": "https://leanislaw-staging.therealaarkay.workers.dev",

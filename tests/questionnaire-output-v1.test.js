@@ -4,14 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname,'../dist/start.html'),'utf8');
+const html = fs.readFileSync(path.join(__dirname,'../dist/live-checkout-loader.js'),'utf8') + fs.readFileSync(path.join(__dirname,'../dist/live-checkout.html'),'utf8');
 const app = fs.readFileSync(path.join(__dirname,'../dist/app.js'),'utf8');
 assert(html.includes('personalization-v1.js?v=2'));
-assert(html.includes('plan-output-v1.js?v=2'));
+assert(!html.includes('plan-output-v1.js'));
 assert(html.includes('plan-details.js?v=1'));
 assert(html.includes('plan-pdf.js?v=3'));
 assert(html.includes('plan-output-v1.css?v=2'));
-assert(html.includes('data-sample="six"'));
+assert(!html.includes('data-sample="six"'));
 assert(app.includes('LeanPlanOutputV1.render(target,answers'));
 
 const engine=require('../dist/personalization-v1.js');

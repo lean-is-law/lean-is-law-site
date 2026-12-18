@@ -94,7 +94,7 @@ content:
           - { name: closing_background_image, type: image, label: 'Optional photo: final dark banner' }
           - { name: show_principles, type: boolean, label: 'Show black slogan strip' }
           - { name: show_benefits, type: boolean, label: 'Show benefits cards' }
-          - { name: show_sample, type: boolean, label: 'Show example profiles' }
+          - { name: show_coaching, type: boolean, label: 'Show 1-on-1 coaching' }
           - { name: show_steps, type: boolean, label: 'Show how it works' }
           - { name: show_price, type: boolean, label: 'Show price section' }
           - { name: show_faq, type: boolean, label: 'Show FAQ questions' }
@@ -109,7 +109,7 @@ content:
                 - { name: hero, label: 'Top headline and big picture' }
                 - { name: principles, label: 'Black slogan strip' }
                 - { name: benefits, label: 'Benefits cards' }
-                - { name: sample, label: 'Example profiles' }
+                - { name: coaching, label: '1-on-1 coaching' }
                 - { name: steps, label: 'How it works' }
                 - { name: price, label: 'Price section' }
                 - { name: faq, label: 'FAQs' }

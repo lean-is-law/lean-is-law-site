@@ -10,20 +10,20 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {launchCheck} from './launch-check.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='5befe9a263399fc86986ecdeb069db3247a6d6f5';
+const reviewed='0ee83c77fddc54706599cb194a2ea42b6aebd795';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';
 const details='dist/plan-details.js';
 const version='1.1.0-review';
 const files=['dist','wrangler.jsonc',config,'backend/live/schema','backend/live/live-worker.mjs',
-  'backend/live/email-delivery.mjs','backend/payment-core.mjs'];
+  'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs'];
 const prompts=[
   ['CONTENT_REVIEW_APPROVED','The trainer and dietitian approved these plans (rules 1.1.0-review, details 2026-12-16-review.2).'],
-  ['POLICY_PAGES_PUBLISHED','I checked the published terms, refunds, privacy, business address and support process and approve them for sale.'],
+  ['POLICY_PAGES_PUBLISHED','I checked and approve the staged terms, cancellation policy, privacy, address and support process for both products.'],
   ['SECURITY_REVIEW_APPROVED','I completed my security review and checked account access, private keys and backups.'],
   ['FULFILMENT_READY','I verified live Razorpay capture and webhooks, test PDF recovery and blocking after the full test refund.'],
-  ['EMAIL_DELIVERY_READY','I verified test PDF email with the tab closed and checked the production email settings.']
+  ['EMAIL_DELIVERY_READY','I tested PDF email with the tab closed and the INR 499 test booking, calendar, coach email and Meet link. I checked production email settings and added the coaching tables.']
 ];
 const requireOK=(ok,message)=>{if(!ok)throw Error(message);};
 const agreed=answers=>prompts.every(([flag])=>answers?.[flag]===true);
@@ -62,14 +62,15 @@ export function releaseCopy(source,answers){
     requireOK(cfg.vars[name]==='false','Unexpected review setting.');
     cfg.vars[name]=String(answers[name]);
   }
+  requireOK(cfg.vars.COACHING_ENABLED==='false','Unexpected coaching settings.');
+  // Keep serving paid bookings on a pause. LIVE_PAYMENTS_ENABLED controls all new orders.
+  cfg.vars.COACHING_ENABLED='true';
   cfg.vars.APPROVED_RULES_VERSION=version;
   out.set(config,Buffer.from(JSON.stringify(cfg,null,2)));
   replaceOnce(out,details,'suitableForSale:false','suitableForSale:'+answers.CONTENT_REVIEW_APPROVED);
   replaceOnce(out,details,'NOT PROFESSIONALLY REVIEWED','OWNER CONFIRMED REVIEW');
   replaceOnce(out,'dist/live-checkout-loader.js','plan-details.js?v=1','plan-details.js?v=release-1.1.0');
-  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=2','live-checkout-loader.js?v=release-1.1.0');
-  replaceOnce(out,'dist/start.html','Its draft content needs review before customer use. Payments are not open.',
-    'Use checkout for a personal plan when purchases are available.');
+  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3','live-checkout-loader.js?v=release-1.1.0-coaching');
   return out;
 }
 export function validStatus(s,phase){
@@ -98,14 +99,14 @@ export async function launch(io){
   await io.deploy(paused,'api');
   await io.deploy(paused,'site');
   await io.verify(paused,'paused');
-  const choice=await io.ask('Checks passed. Open public INR 99 payments now? Type OPEN 99 or press Enter to stay paused: ');
-  if(choice!=='OPEN 99')return 'Sales are paused.';
+  const choice=await io.ask('Checks passed. Open public INR 99 PDF and INR 499 coaching payments now? Type OPEN BOTH or press Enter to stay paused: ');
+  if(choice!=='OPEN BOTH')return 'Sales are paused.';
   const live=new Map(paused);
   replaceOnce(live,config,'"LIVE_PAYMENTS_ENABLED": "false"','"LIVE_PAYMENTS_ENABLED": "true"');
   try{
     await io.deploy(live,'api');
     await io.verify(live,'open');
-    return 'Verified. Public INR 99 checkout is open. No purchase was made by this command.';
+    return 'Verified. The INR 99 PDF and INR 499 coaching checkouts are open. No purchase was made by this command.';
   }catch{
     io.log('Could not verify activation. Restoring the paused payment service now.');
     await pause(io,answers);
@@ -129,11 +130,28 @@ async function status(phase){
   requireOK(res.ok&&res.headers.get('access-control-allow-origin')===site&&await res.json().then(s=>validStatus(s,phase)),
     'Unexpected production payment status for '+phase+'.');
 }
-async function webFiles(bundle,names){
+const staging=site.replace('leanislaw.','leanislaw-staging.');
+const updated=['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html',
+  'index.html','coaching.html','coaching.js','coaching.css','app.js?v=coaching','visual-controls.js','site.js'];
+async function checkCoaching(test){
+  const origin=test?staging:site,mode=test?'test':'live';
+  const host=api.replace('payments-live','payments-'+mode);
+  const response=await read(host+'/api/coaching/slots',{headers:{Origin:origin}});
+  requireOK(response.ok&&response.headers.get('access-control-allow-origin')===origin,
+    'Booking service unavailable. Check the '+mode+' coaching tables and settings.');
+  const data=await response.json();
+  requireOK(data.mode===mode&&data.amount===49900&&data.currency==='INR'&&data.duration===60&&
+    Array.isArray(data.slots)&&data.questions?.length===5&&data.siteKey,'Unexpected coaching response.');
+  const page=await read(origin+'/coaching',{method:'HEAD'});
+  const policy=page.headers.get('content-security-policy')||'';
+  requireOK(page.ok&&policy.includes(host)&&policy.includes('https://checkout.razorpay.com')&&
+    policy.includes('https://challenges.cloudflare.com')&&!policy.includes(','),'Booking page security headers are not ready.');
+}
+async function webFiles(bundle,names,origin=site){
   const checks=await Promise.all(names.map(async file=>{
     const name=file.split('?')[0];
-    const res=await read(site+'/'+file);
-    return res.ok&&new URL(res.url).origin===site&&text(await res.text())===text(bundle.get('dist/'+name))?null:name;
+    const res=await read(origin+'/'+file);
+    return res.ok&&new URL(res.url).origin===origin&&text(await res.text())===text(bundle.get('dist/'+name))?null:name;
   }));
   const missing=checks.filter(Boolean);
   requireOK(!missing.length,'Waiting for updated website files: '+missing.join(', '));
@@ -195,19 +213,20 @@ async function ask(question){
   finally{input.close();}
 }
 async function main(action){
-  requireOK(['--check','--open','--pause'].includes(action),'Choose --check, --open or --pause.');
+  requireOK(['--check','--open','--upgrade','--pause'].includes(action),'Choose --check, --open, --upgrade or --pause.');
   requireOK(action==='--check'||(process.stdin.isTTY&&process.stdout.isTTY),'Run this in an interactive PowerShell window.');
   requireOK(fs.existsSync(cli),'The local Cloudflare CLI was not found.');
   const source=snapshot(action!=='--pause');
+  const upgrade=action==='--upgrade';
   const io={source,ask,deploy,log:console.log,
     async preflight(){
-      console.log('Checking the published policies, website, database readiness and INR 99 checkout. No order will be created.');
+      console.log('Checking the current checkout and staged coaching release. No order will be created.');
       await retry(async()=>{
-        await Promise.all([status('initial'),checkSites(false),
-          webFiles(source,['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html'])]);
+        await Promise.all([status(upgrade?'open':'initial'),checkSites(upgrade),
+          webFiles(source,updated,staging),checkCoaching(true)]);
       },3);
-      console.log('Public checks passed. Sales are paused. These checks cannot validate private keys or dashboard settings.');
-      if(action==='--open'){
+      console.log('Checks passed. No changes made yet. These checks cannot validate private keys or dashboard settings.');
+      if(action==='--open'||upgrade){
         const result=spawnSync(process.execPath,[cli,'secret','list','--format','json','--config',config],
           {cwd:root,encoding:'utf8',timeout:90000,env:{...process.env,WRANGLER_SEND_METRICS:'false',NO_COLOR:'1'}});
         requireOK(result.status===0,'Could not check the live account. Sign in to Cloudflare and retry.');
@@ -227,10 +246,11 @@ async function main(action){
       console.log('Checking the public result. Allow a few minutes for Cloudflare to update.');
       if(phase==='stop')return retry(()=>status('paused'),8);
       await retry(()=>status(phase),8);
-      await retry(()=>webFiles(bundle,['live-checkout.html','live-checkout-loader.js?v=release-1.1.0',
+      await retry(()=>webFiles(bundle,['live-checkout.html','live-checkout-loader.js?v=release-1.1.0-coaching',
         'plan-details.js?v=release-1.1.0','plan-pdf.js?v=3','live-payment-flow.js?v=2',
-        'personalization-v1.js?v=2','launch-state.js','start.html']),phase==='open'?3:14);
+        'personalization-v1.js?v=2','launch-state.js','start.html',...updated]),phase==='open'?3:14);
       await retry(()=>checkSites(phase==='open'),3);
+      if(phase==='open')await retry(()=>checkCoaching(false),3);
     }
   };
   if(action==='--check')return io.preflight();

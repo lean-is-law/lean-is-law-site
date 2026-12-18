@@ -1,0 +1,144 @@
+import {apiId,createCheckoutReceipt,safeSignature,verifyCheckoutSignature} from '../payment-core.mjs';
+import {validCustomerEmail,mailReady,sendSignedMessage} from './email-delivery.mjs';
+
+const HOUR=3600000, DAY=24*HOUR, IST=5.5*HOUR, PRICE=49900, HOLD=12*60000;
+const starts=[6,7,10,11,15,16,19,20];
+// Only these options are accepted. Never forward free-form health information.
+export const questions=[
+  ['What is your main goal?','Build muscle','Lose fat','Get stronger','Improve overall fitness'],
+  ['How would you describe your experience?','Just starting','Returning after a break','Training regularly','Advanced'],
+  ['How often do you train right now?','Not yet training','1–2 days a week','3–4 days a week','5 or more days a week'],
+  ['Where do you usually train?','Home, no equipment','Home with equipment','At a gym','A mix of places'],
+  ['What do you most want help with?','Planning my week','Choosing exercises','Staying consistent','Building better eating habits']
+];
+export function times(now){
+  const first=Math.floor((now+IST)/DAY)*DAY-IST;
+  return Array.from({length:14},(_,day)=>starts.map(h=>first+day*DAY+h*HOUR)).flat()
+    .filter(t=>t>=now+HOUR);
+}
+const occupied="state IN ('hold','confirmed')";
+const run=(db,sql,...args)=>args.length?db.prepare(sql).bind(...args):db.prepare(sql);
+const lookup=(db,id)=>run(db,'SELECT * FROM coaching_bookings WHERE order_id=?',id).first();
+async function expire(db,now){
+  await run(db,"UPDATE coaching_bookings SET state='expired' WHERE state='hold' AND expires<=?",now).run();
+}
+async function available(db,now){
+  const slots=times(now);
+  const rows=await run(db,"SELECT slot FROM coaching_bookings WHERE (state='confirmed' OR (state='hold' AND expires>?)) AND slot>=? UNION SELECT slot FROM coaching_blackouts WHERE slot>=?",now,slots[0],slots[0]).all();
+  const taken=new Set(rows.results.map(r=>r.slot));
+  return slots.filter(s=>!taken.has(s));
+}
+function paid(p,orderId){
+  return p?.order_id===orderId&&apiId(p.id,'payment')&&p.amount===PRICE&&p.currency==='INR'&&
+    p.captured===true&&p.status==='captured'&&Number.isSafeInteger(p.amount_refunded)&&p.amount_refunded<PRICE;
+}
+async function notify(ctx,row){
+  const {env,clock,fetcher,cryptoAPI}=ctx;
+  if(!row.email||row.notified===row.state||!mailReady(env))return;
+  const mode=env.PAYMENT_MODE;
+  if(mode==='test'&&row.email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return;
+  const claimed=await run(env.DB,'UPDATE coaching_bookings SET attempt=? WHERE order_id=? AND state=? AND (attempt IS NULL OR attempt<?) AND (notified IS NULL OR notified<>state)',
+    clock(),row.order_id,row.state,clock()-120000).run();
+  if(!claimed.meta.changes)return;
+  const message={kind:'coaching',mode,order_id:row.order_id,email:row.email,slot:row.slot,state:row.state,
+    answers:row.state==='confirmed'?JSON.parse(row.answers):[]};
+  try{
+    await sendSignedMessage({message,env,fetcher,cryptoAPI});
+    await run(env.DB,'UPDATE coaching_bookings SET notified=? WHERE order_id=? AND state=?',row.state,row.order_id,row.state).run();
+  }catch{/* A signed, idempotent retry runs on the next scheduled pass. */}
+}
+export async function confirm(ctx,orderId,paymentId){
+  const {env,clock,provider}=ctx,db=env.DB;
+  const row=await lookup(db,orderId);
+  if(!row)return null;
+  if(row.state==='cancelled'||(row.payment_id&&row.payment_id!==paymentId))return {state:'cancelled'};
+  if(!row.payment_id){
+    const p=await provider('GET','payments/'+paymentId);
+    if(p.id!==paymentId||!paid(p,orderId))return {state:'pending'};
+    // A late capture must never displace another buyer. Retain it for support.
+    const now=clock();
+    await run(db,`UPDATE coaching_bookings SET payment_id=?, state=CASE
+      WHEN EXISTS (SELECT 1 FROM blocked_payments WHERE payment_id=?) THEN 'cancelled'
+      WHEN slot<=? OR EXISTS (SELECT 1 FROM coaching_blackouts WHERE slot=?)
+        OR EXISTS (SELECT 1 FROM coaching_bookings WHERE slot=? AND receipt<>? AND ${occupied}) THEN 'review'
+      ELSE 'confirmed' END
+      WHERE order_id=? AND payment_id IS NULL AND state IN ('hold','expired')`,
+      paymentId,paymentId,now,row.slot,row.slot,row.receipt,orderId).run();
+  }
+  const saved=await lookup(db,orderId);
+  if(saved.payment_id!==paymentId)return {state:'pending'};
+  await notify(ctx,saved);
+  const result=await lookup(db,orderId);
+  return {state:result.state,slot:result.slot,delivered:result.notified===result.state};
+}
+export async function cancel(ctx,paymentId){
+  const db=ctx.env.DB;
+  await run(db,"UPDATE coaching_bookings SET state='cancelled',attempt=NULL WHERE payment_id=? AND state<>'cancelled'",paymentId).run();
+  const row=await run(db,'SELECT * FROM coaching_bookings WHERE payment_id=?',paymentId).first();
+  if(row)await notify(ctx,row);
+}
+export async function coachingRequest(ctx,path,request,io){
+  const {env,clock,provider,cryptoAPI}=ctx,db=env.DB;
+  const {ok,no,body,allow,challenge,ready}=io;
+  const now=clock(),mode=env.PAYMENT_MODE;
+  if(path==='/api/coaching/verify'&&request.method==='POST'){
+    const data=await body();
+    const id=data?.razorpay_order_id,pid=data?.razorpay_payment_id,sig=data?.razorpay_signature;
+    if(!apiId(id,'order')||!apiId(pid,'payment')||!safeSignature(sig))return no(400,'invalid_result');
+    const stored=await lookup(db,id);
+    if(!stored||!await verifyCheckoutSignature(stored.order_id,pid,sig,env.RAZORPAY_KEY_SECRET,cryptoAPI))
+      return no(403,'invalid_result');
+    return ok(await confirm(ctx,id,pid));
+  }
+  if(!ready||env.COACHING_ENABLED!=='true'||!mailReady(env))return no(503,'coaching_paused');
+  if(path==='/api/coaching/slots'&&request.method==='GET')
+    return ok({mode,amount:PRICE,currency:'INR',duration:60,slots:await available(db,now),questions,
+      siteKey:env.TURNSTILE_SITE_KEY});
+  if(path!=='/api/coaching/orders'||request.method!=='POST')return no(404,'not_found');
+  const input=await body(),slot=input?.slot,answers=input?.answers;
+  const email=typeof input?.email==='string'?input.email.toLowerCase().trim():'';
+  if(input?.consent!==true||!validCustomerEmail(email)||!times(now).includes(slot)||
+    !Array.isArray(answers)||answers.length!==questions.length||
+    !answers.every((v,i)=>questions[i].slice(1).includes(v)))return no(400,'invalid_booking');
+  if(mode==='test'&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'test_inbox');
+  if(!await allow())return no(429,'too_many_attempts');
+  if(!await challenge(input.turnstileToken))return no(403,'verify_again');
+  const receipt=createCheckoutReceipt(cryptoAPI),expires=now+HOLD;
+  await expire(db,now);
+  // SQLite checks the active-slot unique index in the same write as the reservation.
+  const claim=await run(db,`INSERT OR IGNORE INTO coaching_bookings(receipt,slot,created,expires,state,email,answers)
+    SELECT ?,?,?,?,'hold',?,? WHERE NOT EXISTS (SELECT 1 FROM coaching_blackouts WHERE slot=?)`,
+    receipt,slot,now,expires,email,JSON.stringify(answers),slot).run();
+  if(!claim.meta.changes)return no(409,'slot_taken');
+  try{
+    const order=await provider('POST','orders',{amount:PRICE,currency:'INR',receipt,partial_payment:false,
+      notes:{product:'lil-coaching-60'}});
+    if(!apiId(order.id,'order')||order.amount!==PRICE||order.receipt!==receipt||order.currency!=='INR')
+      throw Error('Order mismatch');
+    const linked=await run(db,"UPDATE coaching_bookings SET order_id=? WHERE receipt=? AND state='hold' AND expires>?",order.id,receipt,clock()).run();
+    if(!linked.meta.changes)throw Error('Expired');
+    return ok({order_id:order.id,amount:PRICE,currency:'INR',razorpay_key_id:env.RAZORPAY_KEY_ID,expires,slot},201);
+  }catch{
+    await run(db,"DELETE FROM coaching_bookings WHERE receipt=? AND order_id IS NULL",receipt).run();
+    return no(503,'checkout_failed');
+  }
+}
+export async function maintainCoaching(ctx){
+  const {env,clock,provider}=ctx,db=env.DB,now=clock();
+  await expire(db,now);
+  await run(db,"DELETE FROM coaching_bookings WHERE state='expired' AND created<?",now-7*DAY).run();
+  await run(db,"UPDATE coaching_bookings SET answers=NULL WHERE slot<? AND answers IS NOT NULL AND state IN ('confirmed','cancelled') AND notified=state",now-30*DAY).run();
+  const due=await run(db,`SELECT * FROM coaching_bookings WHERE
+    (state IN ('confirmed','review','cancelled') AND (notified IS NULL OR state<>notified))
+    OR (state='expired' AND order_id IS NOT NULL AND created>?)
+    ORDER BY COALESCE(checked,0),created LIMIT 6`,now-2*DAY).all();
+  for(const row of due.results){
+    await run(db,'UPDATE coaching_bookings SET checked=? WHERE receipt=?',now,row.receipt).run();
+    try{
+      if(row.state!=='expired'){await notify(ctx,row);continue;}
+      const list=await provider('GET','orders/'+row.order_id+'/payments');
+      const p=list.items.find(item=>paid(item,row.order_id));
+      if(p)await confirm(ctx,row.order_id,p.id);
+    }catch{/* Try other reservations before retrying this one. */}
+  }
+}

@@ -10,11 +10,11 @@ const base={age:30,limitations:'none',goal:'muscle',height:170,weight:70,experie
   allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:200,obstacle:'consistency'};
 const build=changes=>details.enrich(engine.build({...base,...changes}));
 const goals=['muscle','strength','fitness','weight'];
-test('checkout, recovery and preview load the same PDF writer',()=>{
+test('checkout and recovery load the same PDF writer',()=>{
   const source=name=>fs.readFileSync(require.resolve('../dist/'+name),'utf8');
-  for(const file of ['live-checkout-loader.js','live-recover.html','start.html'])
+  for(const file of ['live-checkout-loader.js','live-recover.html'])
     assert(source(file).includes('plan-pdf.js?v=3'),file);
-  assert(source('live-checkout.html').includes('live-checkout-loader.js?v=2'));
+  assert(source('live-checkout.html').includes('live-checkout-loader.js?v=3'));
 });
 test('saved test orders and previews have the same safety ending as purchases without internal notes',()=>{
   const plan=build({}),saved={...plan,testOrder:'order_example12345'};

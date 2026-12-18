@@ -14,6 +14,11 @@ import {
   verifyCheckoutSignature,capturedPaymentMatches,createCheckoutReceipt
 } from '../payment-core.mjs';
 
+import {coachingRequest,confirm,cancel,maintainCoaching} from './coaching.mjs';
+const hasCoaching=env=>['true','paused'].includes(env.COACHING_ENABLED);
+function sessionContext(env,fetcher,cryptoAPI,clock){
+  return {env,fetcher,cryptoAPI,clock,provider:(...args)=>razorpay(env,fetcher,...args)};
+}
 const headers={
   'Cache-Control':'private, no-store',
   'X-Content-Type-Options':'nosniff',
@@ -353,6 +358,10 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
     const orderId=kind==='order.paid'?event.payload?.order?.entity?.id:event.payload?.payment?.entity?.order_id;
     if(!apiId(orderId,'order'))return error(400,'missing_order_id');
     const known=await env.DB.prepare('SELECT order_id,revoked_at FROM live_orders WHERE order_id=?').bind(orderId).first();
+    if(!known&&hasCoaching(env)){
+      const result=await confirm(sessionContext(env,fetcher,cryptoAPI,clock),orderId,paymentId);
+      if(result?.state==='pending')return error(409,'payment_not_fulfilled');
+    }
     // Razorpay accounts may also have orders created by other products.
     if(known&&!known.revoked_at&&!await fulfil(env,fetcher,cryptoAPI,clock,orderId,paymentId))
       return error(409,'payment_not_fulfilled');
@@ -373,6 +382,7 @@ async function webhook(request,env,fetcher,cryptoAPI,clock){
         env.DB.prepare('UPDATE live_orders SET revoked_at=? WHERE payment_id=? AND revoked_at IS NULL')
           .bind(clock(),paymentId)
       ]);
+      if(hasCoaching(env))await cancel(sessionContext(env,fetcher,cryptoAPI,clock),paymentId);
     }
   }
   await env.DB.prepare(
@@ -435,6 +445,17 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
     }
     // Refuse browser mutations without the exact approved website Origin.
     if(!sameOrigin)return error(403,'origin_not_allowed');
+    if(path.startsWith('/api/coaching/')){
+      const no=(status,reason)=>error(status,reason,allowedOrigin);
+      if(!hasCoaching(env)||!webhookReady(env))return no(503,'coaching_paused');
+      try{
+        return await coachingRequest(sessionContext(env,fetcher,cryptoAPI,clock),path,request,{
+          no,ok:(body,status)=>respond(body,status,allowedOrigin),ready:releaseReady(env),
+          body:()=>jsonBody(request,4000),allow:()=>orderAllowed(request,env,cryptoAPI,clock,'coaching'),
+          challenge:t=>turnstileValid(request,env,fetcher,t)
+        });
+      }catch{return no(503,'booking_unavailable');}
+    }
     // Checkout can be paused without taking away paid buyers' plan access.
     // Existing verified purchases may still be finalized while the content
     // remains approved and the fulfillment system remains operational.
@@ -579,6 +600,8 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       'AND revoked_at IS NULL AND pending_plan_json IS NOT NULL AND NOT EXISTS '+
       '(SELECT 1 FROM live_plans p WHERE p.order_id=o.order_id) LIMIT 20').all();
     for(const row of unfinished.results)await env.DB.batch(planWrites(env,row.order_id,row.payment_id,now));
+    if(hasCoaching(env))await maintainCoaching(sessionContext(env,fetcher,cryptoAPI,clock))
+      .catch(()=>console.error('Coaching maintenance unavailable'));
     if(!mailReady(env))return;
     const pending=await env.DB.prepare('SELECT o.order_id,p.plan_json FROM live_orders o JOIN live_plans p '+
       'ON p.order_id=o.order_id WHERE o.revoked_at IS NULL AND o.email_sent_at IS NULL '+

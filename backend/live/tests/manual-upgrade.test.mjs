@@ -16,6 +16,8 @@ test('manual upgrade keeps orders and matches a fresh checkout database',()=>{
     "VALUES('sample','receipt',9900,'INR','digest',1,'buyer@example.com')");
   db.exec(indexes);db.exec(indexes);
   db.exec(sql('schema/0003_server_fulfilment.sql'));
+  db.exec(sql('schema/0004_coaching.sql'));
+  db.exec(sql('schema/0004_coaching.sql'));
   const row=db.prepare('SELECT * FROM live_orders').get();
   assert.equal(row.customer_email,'buyer@example.com');
   assert.equal(row.email_generation,0);assert.equal(row.pending_plan_json,null);

@@ -27,6 +27,7 @@ function validate_(value) {
   if(typeof value.order_id!=='string'||!/^order_[A-Za-z0-9]{12,}$/.test(value.order_id))return false;
   if(typeof value.email!=='string'||value.email.length>254||
      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email))return false;
+  if(value.kind==='coaching')return validSession_(value);
   var fields=['order_id','email','filename','pdf_base64','mode','generation'];
   if(Object.keys(value).some(function(k){return fields.indexOf(k)===-1;}))return false;
   if((value.mode===undefined)!==(value.generation===undefined))return false;
@@ -57,6 +58,7 @@ function doPost(e) {
   try{
     lock.waitLock(25000);
     var props=PropertiesService.getScriptProperties();
+    if(msg.kind==='coaching')return sessionMail_(msg,props);
     var key=(msg.mode==='test'?'test_sent_':'sent_')+msg.order_id+(msg.generation?'_'+msg.generation:'');
     if(props.getProperty(key))return reply_({ok:true,order_id:msg.order_id,duplicate:true});
     if(MailApp.getRemainingDailyQuota()<1)
@@ -87,4 +89,78 @@ function doPost(e) {
 }
 function doGet() {
   return reply_({ok:true,service:'Lean is Law email delivery',acceptsPayments:false});
+}
+
+// Add the Calendar advanced service. Run this once to authorise the organiser.
+function prepareCoaching(){
+  var settings=Calendar.Calendars.get('primary');
+  if(settings.conferenceProperties.allowedConferenceSolutionTypes.indexOf('hangoutsMeet')<0)
+    throw Error('Google Meet is unavailable for this calendar.');
+  if(MailApp.getRemainingDailyQuota()<2)throw Error('Insufficient email quota.');
+  // Request the calendar event scope without creating a meeting.
+  Calendar.Events.list('primary',{maxResults:1,fields:'kind'});
+}
+function validSession_(m){
+  return ['live','test'].indexOf(m.mode)!==-1 &&
+    (m.mode!=='test'||m.email==='therealaarkay@gmail.com') &&
+    Object.keys(m).sort().join(',')==='answers,email,kind,mode,order_id,slot,state' &&
+    Number.isSafeInteger(m.slot)&&m.slot>0&&m.slot<8640000000000000&&
+    ['confirmed','review','cancelled'].indexOf(m.state)!==-1&&
+    Array.isArray(m.answers)&&m.answers.length===(m.state==='confirmed'?5:0)&&
+    m.answers.every(function(a){return typeof a==='string'&&a.length<80&&!/[\r\n]/.test(a);});
+}
+function meeting_(m,id){
+  var event;
+  try{
+    event=Calendar.Events.insert({
+      id:id,summary:(m.mode==='test'?'[TEST] ':'')+'Lean is Law • 1-on-1 coaching',
+      description:'Order '+m.order_id,
+      start:{dateTime:new Date(m.slot).toISOString()},
+      end:{dateTime:new Date(m.slot+3600000).toISOString()},
+      conferenceData:{createRequest:{requestId:id,conferenceSolutionKey:{type:'hangoutsMeet'}}}
+    },'primary',{conferenceDataVersion:1});
+  }catch(_){
+    // A retry may find the original event even if the insert response was lost.
+    event=Calendar.Events.get('primary',id);
+  }
+  for(var i=0;i<3&&!event.hangoutLink;i++){
+    Utilities.sleep(700);
+    event=Calendar.Events.get('primary',id);
+  }
+  if(event.status==='cancelled'||!/^https:\/\/meet\.google\.com\/[a-z0-9-]+$/i.test(event.hangoutLink))
+    throw Error('Meeting pending');
+  return event.hangoutLink;
+}
+function sessionMail_(m,props){
+  var coach='therealaarkay@gmail.com';
+  var id=hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,m.mode+m.order_id));
+  var key='session_'+id;
+  if((m.state!=='cancelled'&&props.getProperty(key+'_cancelled'))||props.getProperty(key+'_'+m.state)==='done')
+    return reply_({ok:true,order_id:m.order_id,duplicate:true});
+  var when=Utilities.formatDate(new Date(m.slot),'Asia/Kolkata','EEE, d MMM yyyy, h:mm a')+' IST (60 minutes)';
+  var title=(m.mode==='test'?'[TEST] ':'')+'Lean is Law | ';
+  var text='',extra='';
+  if(m.state==='confirmed'){
+    title+='Your 1-on-1 is confirmed';
+    text='Join your private coaching session on Google Meet\n'+meeting_(m,id);
+    var labels=['Goal','Experience','Training frequency','Training location','Focus'];
+    extra='\n\n'+m.answers.map(function(a,i){return labels[i]+' — '+a;}).join('\n');
+  }else if(m.state==='review'){
+    title+='Your session needs a new time';
+    text='We received your payment but could not reserve this hour. Please reply to arrange another time or request a refund. Do not pay again.';
+  }else{
+    title+='Session cancelled';
+    text='Your booking was cancelled after a refund or payment dispute. Please reply if you need help.';
+    try{Calendar.Events.remove('primary',id);}
+    catch(e){if(!/not found|already.*deleted|gone/i.test(String(e)))throw e;}
+  }
+  text+='\n\n'+when+'\nOrder '+m.order_id;
+  var flag=key+'_'+m.state;
+  if(!props.getProperty(flag)){
+    MailApp.sendEmail({to:m.email,subject:title,body:text,name:'Lean is Law',replyTo:coach});
+    props.setProperty(flag,'buyer');
+  }
+  MailApp.sendEmail({to:coach,subject:'[Coach] '+title,body:text+'\nCustomer '+m.email+extra,name:'Lean is Law'});
+  props.setProperty(flag,'done');
+  return reply_({ok:true,order_id:m.order_id});
 }

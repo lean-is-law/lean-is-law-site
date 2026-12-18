@@ -1,0 +1,180 @@
+'use strict';
+(()=>{
+  const $=id=>document.getElementById(id),site=window.LeanPaymentSite;
+  const stages=['when','goals','review','result'];
+  const format=(ms,options)=>new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',...options}).format(ms);
+  const time=t=>format(t,{hour:'numeric',minute:'2-digit',hour12:true}).toUpperCase();
+  const date=t=>format(t,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+  const label=t=>date(t)+' · '+time(t)+' IST';
+  let days=[],page=0,slot,info,widget,token='',busy=false,order,payment;
+  const tell=(text='',retry)=>{
+    $('status').textContent=text;
+    $('retry').hidden=!retry;
+    $('retry').onclick=retry||null;
+  };
+  function show(step){
+    tell();
+    stages.forEach((id,i)=>$(id).hidden=i!==step);
+    document.querySelectorAll('.steps li').forEach((li,i)=>{
+      if(i===Math.min(step,2))li.setAttribute('aria-current','step');
+      else li.removeAttribute('aria-current');
+    });
+    if(step||info)$(stages[step]).querySelector('h2').focus();
+  }
+  async function api(path,data){
+    const response=await fetch(site.api+'/api/coaching/'+path,{
+      cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(30000),
+      ...(data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+    });
+    const value=await response.json();
+    if(!response.ok)throw Error(value.error);
+    return value;
+  }
+  function button(text,pressed,click){
+    const b=document.createElement('button');
+    b.textContent=text;
+    b.setAttribute('aria-pressed',pressed);
+    b.onclick=click;
+    return b;
+  }
+  function calendar(index){
+    const list=days.slice(page,page+7);
+    $('month').textContent=[...new Set(list.map(([t])=>format(t,{month:'long',year:'numeric'})))].join(' – ');
+    $('prev').disabled=page===0;
+    $('next').disabled=page+7>=days.length;
+    $('dates').replaceChildren(...list.map(([t],i)=>{
+      const b=button(format(t,{weekday:'short'}),i===index,()=>{
+        slot=null;calendar(i);$('dates').children[i].focus();
+      });
+      b.setAttribute('aria-label',date(t));
+      const num=document.createElement('b');
+      num.textContent=format(t,{day:'numeric'});b.append(num);
+      return b;
+    }));
+    $('times').replaceChildren(...list[index].map(t=>button(time(t),slot===t,event=>{
+      slot=t;
+      for(const b of $('times').children)b.setAttribute('aria-pressed',b===event.currentTarget);
+      $('go').disabled=false;
+      tell();
+    })));
+    $('go').disabled=!slot;
+  }
+  $('prev').onclick=()=>{page-=7;slot=null;calendar(0);};
+  $('next').onclick=()=>{page+=7;slot=null;calendar(0);};
+  async function load(note=''){
+    show(0);$('picker').hidden=true;slot=null;page=0;
+    tell('Checking availability…');
+    try{
+      const data=await api('slots');
+      if(data.mode!==site.mode||data.amount!==49900||data.currency!=='INR'||data.duration!==60||
+        data.questions.length!==5||!data.siteKey)throw Error();
+      if(!data.slots.length)return tell('All sessions are booked for the next two weeks. Please check back later.',()=>load());
+      if(!info||JSON.stringify(info.questions)!==JSON.stringify(data.questions))quiz(data.questions);
+      info=data;
+      const groups=new Map();
+      for(const t of info.slots){
+        if(!groups.has(date(t)))groups.set(date(t),[]);
+        groups.get(date(t)).push(t);
+      }
+      days=[...groups.values()];calendar(0);
+      $('picker').hidden=false;tell(note);
+    }catch{tell('We can’t show available times right now. Please try again later.',()=>load());}
+  }
+  function quiz(questions){
+    $('questions').replaceChildren(...questions.map(([prompt,...options],i)=>{
+      const f=document.createElement('fieldset'),legend=document.createElement('legend'),group=document.createElement('div');
+      group.className='options';
+      legend.textContent=(i+1)+'. '+prompt;
+      f.append(legend,group);
+      for(const option of options){
+        const l=document.createElement('label'),input=document.createElement('input');
+        input.type='radio';input.name='q'+i;input.value=option;input.required=true;
+        l.className='choice';l.append(input,option);group.append(l);
+      }
+      return f;
+    }));
+  }
+  $('go').onclick=()=>{if(slot)show(1);};
+  $('change').onclick=$('edit').onclick=()=>load();
+  $('back').onclick=()=>show(1);
+  function lock(value){
+    busy=value;
+    for(const k of ['back','edit','email','consent'])$(k).disabled=value;
+    $('pay').disabled=value||!token;
+  }
+  function script(url){
+    return new Promise((resolve,reject)=>{
+      const s=document.createElement('script');s.src=url;s.onload=resolve;s.onerror=reject;document.head.append(s);
+    });
+  }
+  async function ready(){
+    token='';lock(false);tell('Preparing secure checkout…');
+    try{
+      if(!window.Razorpay)await script('https://checkout.razorpay.com/v1/checkout.js');
+      if(!window.turnstile)await script('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
+      if(widget!=null)window.turnstile.remove(widget);
+      tell();
+      widget=window.turnstile.render('#challenge',{sitekey:info.siteKey,action:'lean_checkout',size:'flexible',
+        callback:value=>{if(!busy){token=value;lock(false);tell();}},
+        'expired-callback':()=>{token='';lock(busy);},
+        'error-callback':()=>{token='';lock(busy);tell('Verification failed. Please try again.',ready);}
+      });
+    }catch{tell('Could not load secure checkout. Check your connection and try again.',ready);}
+  }
+  $('quiz').onsubmit=e=>{
+    e.preventDefault();show(2);$('chosen').textContent=label(slot);ready();
+  };
+  async function verify(){
+    show(3);
+    $('reference').textContent='Order '+order.order_id;
+    $('details').textContent='Please wait. Do not make another payment.';
+    try{
+      if(payment.razorpay_order_id!==order.order_id)throw Error();
+      const result=await api('verify',payment);
+      const heading=$('result').querySelector('h2');
+      if(result.state==='confirmed'&&result.slot===order.slot){
+        heading.textContent='Your session is booked';
+        $('details').textContent=label(result.slot)+' · 60 minutes. '+(result.delivered?
+          'Check your email for your Google Meet link.':'Your Google Meet link is pending. Check your inbox shortly or email support with this order number.');
+      }else if(result.state==='review'){
+        heading.textContent='We need to arrange another time';
+        $('details').textContent='We received your payment but the hour is unavailable. Contact support with your order number for a new time or refund. Do not pay again.';
+      }else if(result.state==='cancelled'){
+        heading.textContent='Booking cancelled';
+        $('details').textContent='Contact support with your order number for assistance.';
+      }else throw Error();
+    }catch{tell('Payment confirmation is pending. Check again or email support with the order number shown here.',verify);}
+  }
+  $('checkout').onsubmit=async e=>{
+    e.preventDefault();
+    if(!token||busy||!slot||payment)return;
+    lock(true);tell('Reserving your hour…');
+    const email=$('email').value.trim();
+    try{
+      order=await api('orders',{slot,email,answers:[...new FormData($('quiz')).values()],
+        consent:$('consent').checked,turnstileToken:token});
+      if(order.slot!==slot||order.amount!==49900||order.currency!=='INR'||!order.order_id||
+        !order.razorpay_key_id.startsWith('rzp_'+site.mode+'_'))throw Error();
+      const checkout=new window.Razorpay({
+        key:order.razorpay_key_id,order_id:order.order_id,amount:49900,currency:'INR',
+        name:'Lean is Law',description:'Private coaching · '+label(slot),timeout:600,
+        prefill:{email},theme:{color:'#cf2034'},
+        handler:value=>{payment=value;verify();},
+        modal:{ondismiss:()=>{
+          if(payment)return;
+          token='';lock(false);
+          tell('Checkout closed. Your hour may be held for up to 12 minutes. If charged, check your email or contact support before trying again. Order '+order.order_id,()=>load());
+        }}
+      });
+      tell('Complete payment within 10 minutes. Your order is '+order.order_id);
+      checkout.open();
+    }catch(err){
+      token='';lock(false);
+      if(['slot_taken','invalid_booking'].includes(err.message))return load('That time is no longer available. Please choose another hour.');
+      const reasons={test_inbox:'Use the approved test inbox.',too_many_attempts:'Too many attempts. Please try later.'};
+      tell(reasons[err.message]||'Could not open checkout. If charged, email support before trying again.',ready);
+    }
+  };
+  $('test').hidden=site?.mode!=='test';
+  load();
+})();

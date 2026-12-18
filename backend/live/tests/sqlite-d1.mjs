@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 export class TestD1 {
   constructor(){
     this.db=new DatabaseSync(':memory:');
-    for(const file of ['0001_live_checkout','0002_customer_email','0003_server_fulfilment']){
+    for(const file of ['0001_live_checkout','0002_customer_email','0003_server_fulfilment','0004_coaching']){
       this.db.exec(readFileSync(new URL('../schema/'+file+'.sql',import.meta.url),'utf8'));
     }
   }
