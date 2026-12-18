@@ -19,7 +19,7 @@
       if(i===Math.min(step,2))li.setAttribute('aria-current','step');
       else li.removeAttribute('aria-current');
     });
-    $(stages[step]).querySelector('h2').focus();
+    if(step||info)$(stages[step]).querySelector('h2').focus();
   }
   async function api(path,data){
     const response=await fetch(site.api+'/api/coaching/'+path,{
@@ -115,7 +115,7 @@
       if(widget!=null)window.turnstile.remove(widget);
       tell();
       widget=window.turnstile.render('#challenge',{sitekey:info.siteKey,action:'lean_checkout',size:'flexible',
-        callback:value=>{token=value;lock(busy);tell();},
+        callback:value=>{if(!busy){token=value;lock(false);tell();}},
         'expired-callback':()=>{token='';lock(busy);},
         'error-callback':()=>{token='';lock(busy);tell('Verification failed. Please try again.',ready);}
       });
@@ -162,7 +162,7 @@
         handler:value=>{payment=value;verify();},
         modal:{ondismiss:()=>{
           if(payment)return;
-          lock(false);token='';$('pay').disabled=true;
+          token='';lock(false);
           tell('Checkout closed. Your hour may be held for up to 12 minutes. If charged, check your email or contact support before trying again. Order '+order.order_id,()=>load());
         }}
       });

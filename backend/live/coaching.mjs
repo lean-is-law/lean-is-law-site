@@ -17,7 +17,7 @@ export function times(now){
     .filter(t=>t>=now+HOUR);
 }
 const occupied="state IN ('hold','confirmed')";
-const run=(db,sql,...args)=>db.prepare(sql).bind(...args);
+const run=(db,sql,...args)=>args.length?db.prepare(sql).bind(...args):db.prepare(sql);
 const lookup=(db,id)=>run(db,'SELECT * FROM coaching_bookings WHERE order_id=?',id).first();
 async function expire(db,now){
   await run(db,"UPDATE coaching_bookings SET state='expired' WHERE state='hold' AND expires<=?",now).run();
@@ -101,8 +101,8 @@ export async function coachingRequest(ctx,path,request,io){
     !Array.isArray(answers)||answers.length!==questions.length||
     !answers.every((v,i)=>questions[i].slice(1).includes(v)))return no(400,'invalid_booking');
   if(mode==='test'&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'test_inbox');
-  if(!await challenge(input.turnstileToken))return no(403,'verify_again');
   if(!await allow())return no(429,'too_many_attempts');
+  if(!await challenge(input.turnstileToken))return no(403,'verify_again');
   const receipt=createCheckoutReceipt(cryptoAPI),expires=now+HOLD;
   await expire(db,now);
   // SQLite checks the active-slot unique index in the same write as the reservation.
