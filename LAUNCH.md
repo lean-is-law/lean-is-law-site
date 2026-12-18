@@ -1,3 +1,86 @@
+# Add ₹499 coaching to the existing ₹99 site
+
+Use this section if the ₹99 checkout is already open. The booking change is separate from the current public website until you publish it. Avoid merging to an auto-deploying main branch or running a plain production deploy. The repository's default flags close checkout.
+
+## 1. Get a separate copy on your Windows computer
+
+In PowerShell, run these lines one at a time. Stop on any error. The existing checkout folder stays on its current branch.
+
+```powershell
+Set-Location 'E:\Lean Is Law\checkout-work'
+git -c safe.directory='E:/Lean Is Law/checkout-work' fetch origin coaching/one-to-one
+git -c safe.directory='E:/Lean Is Law/checkout-work' worktree add --detach '..\coaching-work' FETCH_HEAD
+Set-Location '..\coaching-work'
+$node = '..\Tools\node.exe'
+$wrangler = '..\Tools\cloudflare\node_modules\wrangler\bin\wrangler.js'
+& $node --test 'backend/tests/*.test.mjs' 'backend/live/tests/*.test.mjs' 'tests/*.test.js'
+```
+
+If the coaching worktree already exists, use that folder and check for unsaved changes before updating. Do not overwrite local work.
+
+## 2. Allow Google Meet to create private session links
+
+Open [Google Apps Script](https://script.google.com/home) under the account that sends the existing PDF emails. The same account will host the meetings.
+
+1. Open the existing Lean is Law mail project. Note its current deployment version so you can roll back. Copy the updated script with the PowerShell line below, then replace the previous mail bridge code in the editor. Leave all script properties and private keys alone.
+
+   ```powershell
+   Get-Content -Raw -Encoding UTF8 '.\backend\live\gmail-apps-script.gs' | Set-Clipboard
+   ```
+
+2. Choose **Services → + → Google Calendar API → Add**. Keep the identifier **Calendar** and save. If you use a standard Google Cloud project, also enable the Calendar API in that project.
+3. Select **prepareCoaching** in the function menu and click **Run**. Review Google's permission request. This checks Calendar, Meet availability and email quota without creating an event or sending mail. Stop if the check fails.
+4. Choose **Deploy → Manage deployments → Edit → New version → Deploy** for the existing web app. Keep its existing URL, execution identity and access settings. If the test service uses a different script project, update that test project first. A shared deployment also serves the existing PDF emails. Check PDF delivery immediately after this change and restore the previous version if it fails.
+
+## 3. Test the new site
+
+These commands add new booking tables to the test database and publish just the two test services. Run each in the same PowerShell window from the coaching-work folder. Check each target before continuing.
+
+```powershell
+$testConfig = 'backend/live/wrangler.payments-test.jsonc'
+& $node $wrangler d1 execute leanislaw-orders-paytest --remote --config $testConfig --file backend/live/schema/0004_coaching.sql
+& $node $wrangler deploy --config $testConfig
+& $node $wrangler deploy --config backend/wrangler.staging.jsonc
+```
+
+- Open the [staging homepage](https://leanislaw-staging.therealaarkay.workers.dev/) on desktop and phone. Confirm there is no sample menu. Use **Get My Personalised Plan** and verify that the page shows test mode.
+- Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. A closed checkout releases the hold after 12 minutes.
+- After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes the five answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
+- Check ₹99 test purchase, PDF email, recovery and full-refund blocking still work. Review the published staging terms, privacy, prices and cancellation wording. Resolve any delivery or policy concerns before enabling bookings.
+
+## 4. Publish only after testing
+
+Keep a current backup. The first command adds the booking tables to the live database. The second verifies the current live checkout and staged changes and asks for owner confirmations. Complete this during a quiet period. Both checkouts pause temporarily during the update. Keep PowerShell open and verify the targets are leanislaw-payments-live and leanislaw.
+
+```powershell
+& $node $wrangler d1 execute leanislaw-orders-live --remote --config backend/live/wrangler.production.jsonc --file backend/live/schema/0004_coaching.sql
+& $node '.\scripts\owner-launch.mjs' --upgrade
+```
+
+Only type **OPEN BOTH** when ready to accept real orders for both products. Verify the public booking page and PDF entry point. The release checks read availability without buying. If paused mid-update use `--open` from this same folder once the issue is fixed. Use `--pause` on this release to pause new sales while preserving recovery and processing existing bookings. The previous release script cannot manage paid coaching bookings.
+
+## Day-to-day operation
+
+- Start times are 6, 7, 10 and 11 am and 3, 4, 7 and 8 pm IST every day. The booking service shows today and the next 13 dates with at least one hour's notice. It checks website bookings and blocked hours. Unrelated Google Calendar events do not remove slots. Reserve these hours for coaching or block conflicts before accepting orders.
+- To block a single unbooked start in the Cloudflare D1 console, substitute the desired local date and time in the example. Use the correct test or live database. Existing bookings must be handled directly with the customer. Removing a calendar event alone does not cancel a booking.
+
+  ```sql
+  INSERT OR IGNORE INTO coaching_blackouts(slot)
+  VALUES (unixepoch('2027-01-01T06:00:00+05:30') * 1000);
+  ```
+
+- The existing scheduled job retries failed deliveries every 15 minutes. Check for unresolved paid bookings with this read-only query. If an hour was taken before a late payment arrived, contact the customer to arrange another time or a refund. Refunds are handled by the owner through Razorpay.
+
+  ```sql
+  SELECT order_id, state, datetime(slot/1000,'unixepoch','+330 minutes') AS start_ist
+  FROM coaching_bookings WHERE state='review'
+  OR (state IN ('confirmed','cancelled') AND (notified IS NULL OR notified<>state));
+  ```
+
+---
+
+# Original checkout setup for a new installation
+
 # Lean is Law checkout
 
 Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your test inbox. The public ₹99 checkout opens only after the owner completes Part B.
@@ -14,7 +97,7 @@ Use Part A now. It uses Razorpay Test Mode and sends a real attachment to your t
 
    Confirm the name is `leanislaw-orders-paytest` and the ID matches `database_id` in `backend/live/wrangler.payments-test.jsonc`. This database is already configured as `PAYTEST_DB`. The older sandbox uses `leanislaw-orders-test`. Test checkout sends PDFs only to the support Gmail address configured in `TEST_RECIPIENT_EMAIL`.
 
-2. Apply the three migrations to the **new** database. The names shown should begin with 0001, 0002 and 0003. Use the second deploy command below to publish the updated staging **website** as well. Both workers are needed for this test.
+2. Apply the four migrations to the **new** database. The names shown should begin with 0001, 0002, 0003 and 0004. Use the second deploy command below to publish the updated staging **website** as well. Both workers are needed for this test.
 
    ```powershell
    $testConfig = 'backend/live/wrangler.payments-test.jsonc'
@@ -84,8 +167,8 @@ Use this on the original Windows computer from the checkout-work directory. It u
 ```
 
 - `--check` runs public read-only checks while paused. `--open` repeats them, checks the names of the eight Cloudflare secrets and asks about the five release decisions individually. Confirm only completed items. A pending review, a failed test or an unresolved policy decision means stop. Press Enter to decline. A readiness check cannot validate the secret values, prove delivery of a real purchase or provide legal approval.
-- The tool uses the reviewed code and website from commit `5befe9a` and refuses to open if those inputs differ. It stores your confirmations and date under `%LOCALAPPDATA%\LeanIsLaw`. It builds temporary release copies for Cloudflare. Git files, staging settings, saved orders and existing keys stay unchanged.
-- Cloudflare may ask about replacing remote configuration. Check the target names are `leanislaw-payments-live` and `leanislaw`. Leave the window open. The service is deployed with sales paused, followed by the website. After verifying both, the tool asks for `OPEN 99`. This allows real customers to pay ₹99. Press Enter to leave sales paused. Only the final deployment enables new orders.
+- The tool uses the reviewed code and website from commit `0ee83c7` and refuses to open if those inputs differ. It stores your confirmations and date under `%LOCALAPPDATA%\LeanIsLaw`. It builds temporary release copies for Cloudflare. Git files, staging settings, saved orders and existing keys stay unchanged.
+- Cloudflare may ask about replacing remote configuration. Check the target names are `leanislaw-payments-live` and `leanislaw`. Leave the window open. The service is deployed with sales paused, followed by the website. After verifying both, the tool asks for `OPEN BOTH`. This allows real customers to pay ₹99 for a PDF or ₹499 for a session. Press Enter to leave sales paused. Only the final deployment enables new orders.
 - If final verification fails the tool attempts to restore the paused payment service. A closed window, interruption or failed restore can leave the status unknown. Check the [live status](https://leanislaw-payments-live.therealaarkay.workers.dev/api/status) and pause if needed. Never retry a customer charge to diagnose a failed confirmation.
 
 To pause this release on the same computer, run this from checkout-work. Keep the approval record and the full Git history available.
