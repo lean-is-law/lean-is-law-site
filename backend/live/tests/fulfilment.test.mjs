@@ -508,6 +508,58 @@ test('missed webhook reconciles, retries mail with same event, then removes old 
   state.now+=32*86400000;await tick();
   assert.equal(db.prepare('SELECT answers FROM coaching_bookings').first().answers,null);
 });
+test('saved frequency ranges survive a non-UTF8 mail transport and keep the original booking answers',async()=>{
+  const {book,check,state,db,script,input}=coaching();
+  const values=input.answers.slice();
+  values[2]=questions[2][2];
+  const post=script.doPost;
+  script.doPost=e=>post({postData:{contents:Buffer.from(e.postData.contents).toString('latin1')}});
+  await book({answers:values});
+  assert.equal((await (await check()).json()).delivered,true);
+  assert.match(state.mail[1].body,/1-2 days a week/);
+  assert.deepEqual(JSON.parse(db.prepare('SELECT answers FROM coaching_bookings').first().answers),values);
+});
+test('pending Meet retries the same event and can use a Google video entry point only',async()=>{
+  const {book,check,events,tick,state,db,script}=coaching();
+  const api=script.Calendar.Events,insert=api.insert;
+  api.insert=(...args)=>{
+    const event=insert(...args);
+    delete event.hangoutLink;
+    event.conferenceData.entryPoints=[{entryPointType:'video',uri:'https://example.invalid/bad'},
+      {entryPointType:'phone',uri:'https://meet.google.com/abc-badd-abc'}];
+    return event;
+  };
+  script.Utilities.sleep=()=>{};
+  await book();
+  assert.equal((await (await check()).json()).delivered,false);
+  assert.equal(db.prepare('SELECT notified FROM coaching_bookings').first().notified,'pending:meeting_pending');
+  assert.equal(state.mail.length,0);
+  const event=[...events.values()][0];
+  event.conferenceData.entryPoints.push({entryPointType:'video',uri:'https://meet.google.com/abc-good-xyz'});
+  state.now+=900000;await tick();
+  assert.equal(events.size,1);
+  assert.equal(state.mail.length,2);
+  assert.match(state.mail[0].body,/abc-good-xyz/);
+  assert.equal(db.prepare('SELECT notified FROM coaching_bookings').first().notified,'confirmed');
+});
+test('only fixed pending codes are retained and the customer sees no provider data',async()=>{
+  for(const reason of ['calendar_error','meeting_failed','mail_daily_limit','buyer_mail','coach_mail','unauthorized','unconfirmed']){
+    const {script,book,db,check,state}=coaching();
+    const fail=()=>{throw Error('private data');};
+    if(reason==='calendar_error')script.Calendar.Events.insert=fail;
+    if(reason==='meeting_failed')script.Calendar.Events.insert=()=>({conferenceData:{createRequest:{status:{statusCode:'failure'}}}});
+    if(reason==='mail_daily_limit')state.quota=0;
+    if(reason==='buyer_mail')script.MailApp.sendEmail=fail;
+    if(reason==='coach_mail')script.MailApp.sendEmail=()=>{if(state.mail.length)fail();state.mail.push(1);};
+    if(reason==='unauthorized')script.validate_=()=>false;
+    if(reason==='unconfirmed')script.doPost=()=>({ok:false,error:'private data'});
+    await book();
+    const result=await (await check()).json();
+    assert.deepEqual(Object.keys(result).sort(),['delivered','slot','state']);
+    assert.equal(result.delivered,false);
+    assert.equal(db.prepare('SELECT notified FROM coaching_bookings').first().notified,'pending:'+reason);
+  }
+});
 test('late payment is flagged for help without double-booking a new customer',async()=>{
   const {book,db,state,check,events,input}=coaching();
   await book();state.now+=13*60000;

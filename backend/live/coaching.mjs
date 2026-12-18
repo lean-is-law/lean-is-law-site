@@ -1,5 +1,5 @@
 import {apiId,createCheckoutReceipt,safeSignature,verifyCheckoutSignature} from '../payment-core.mjs';
-import {validCustomerEmail,mailReady,sendSignedMessage} from './email-delivery.mjs';
+import {validCustomerEmail,mailReady,sendSignedMessage,deliveryReason} from './email-delivery.mjs';
 
 const HOUR=3600000, DAY=24*HOUR, IST=5.5*HOUR, PRICE=49900, HOLD=12*60000;
 const starts=[6,7,10,11,15,16,19,20];
@@ -40,12 +40,17 @@ async function notify(ctx,row){
   const claimed=await run(env.DB,'UPDATE coaching_bookings SET attempt=? WHERE order_id=? AND state=? AND (attempt IS NULL OR attempt<?) AND (notified IS NULL OR notified<>state)',
     clock(),row.order_id,row.state,clock()-120000).run();
   if(!claimed.meta.changes)return;
-  const message={kind:'coaching',mode,order_id:row.order_id,email:row.email,slot:row.slot,state:row.state,
-    answers:row.state==='confirmed'?JSON.parse(row.answers):[]};
   try{
+    // Keep signed coaching requests ASCII even for previously saved frequency ranges.
+    const answers=row.state==='confirmed'?JSON.parse(row.answers).map(a=>a.replace(/\u2013/g,'-')):[];
+    const message={kind:'coaching',mode,order_id:row.order_id,email:row.email,slot:row.slot,state:row.state,answers};
     await sendSignedMessage({message,env,fetcher,cryptoAPI});
     await run(env.DB,'UPDATE coaching_bookings SET notified=? WHERE order_id=? AND state=?',row.state,row.order_id,row.state).run();
-  }catch{/* A signed, idempotent retry runs on the next scheduled pass. */}
+  }catch(error){
+    // Pending labels never equal a booking state, so the scheduler retries them.
+    await run(env.DB,'UPDATE coaching_bookings SET notified=? WHERE order_id=? AND state=? AND (notified IS NULL OR notified<>state)',
+      'pending:'+deliveryReason(error),row.order_id,row.state).run();
+  }
 }
 export async function confirm(ctx,orderId,paymentId){
   const {env,clock,provider}=ctx,db=env.DB;

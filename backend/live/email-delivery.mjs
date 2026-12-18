@@ -67,13 +67,26 @@ export async function deliverPurchasedPdf({env,fetcher=fetch,cryptoAPI=globalThi
   };
   return sendSignedMessage({message,env,fetcher,cryptoAPI});
 }
+// Only these fixed labels may be recorded. Never retain a Google response,
+// redirect URL, recipient, signed message or exception text.
+const reasons=new Set(['unauthorized','bad_json','invalid_request','mail_daily_limit',
+  'mail_send_unavailable','calendar_error','meeting_pending','meeting_failed','buyer_mail','coach_mail']);
+class DeliveryFailure extends Error {
+  constructor(reason){
+    super(reason==='provider_http'?'Mail provider failed':'Mail provider did not confirm delivery');
+    this.reason=reason;
+  }
+}
+export function deliveryReason(error){
+  return error instanceof DeliveryFailure?error.reason:'connection';
+}
 export async function sendSignedMessage({message,env,fetcher,cryptoAPI}){
   const orderId=message.order_id;
   const signature=await shaSignature(message,env.EMAIL_BRIDGE_SECRET,cryptoAPI);
   let resp=await fetcher(env.EMAIL_WEBAPP_URL,{
     method:'POST',
     redirect:'manual',
-    headers:{'Content-Type':'application/json'},
+    headers:{'Content-Type':message.kind==='coaching'?'application/json; charset=utf-8':'application/json'},
     body:JSON.stringify({message,signature})
   });
   // Apps Script returns its result through a one-time ContentService URL.
@@ -86,9 +99,10 @@ export async function sendSignedMessage({message,env,fetcher,cryptoAPI}){
       throw Error('Unexpected mail confirmation URL');
     resp=await fetcher(target.href,{method:'GET',redirect:'manual'});
   }
-  if(!resp.ok)throw Error('Mail provider failed');
-  const json=await resp.json();
+  if(!resp.ok)throw new DeliveryFailure('provider_http');
+  let json;
+  try{json=await resp.json();}catch{throw new DeliveryFailure('invalid_reply');}
   if(json?.ok!==true || json?.order_id!==orderId)
-    throw Error('Mail provider did not confirm delivery');
+    throw new DeliveryFailure(reasons.has(json?.error)?json.error:'unconfirmed');
   return json;
 }
