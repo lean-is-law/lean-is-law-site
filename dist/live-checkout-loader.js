@@ -47,7 +47,7 @@
     document.getElementById('test-mode-banner').hidden=mode!=='test';
     gate.hidden=true;
     workspace.hidden=false;
-    await load('app.js');
+    await load('app.js?v=coaching');
   }catch{
     close('Real checkout is not active. No payments or personal details have been submitted.');
   }

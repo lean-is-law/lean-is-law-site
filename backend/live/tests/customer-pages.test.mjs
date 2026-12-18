@@ -11,7 +11,7 @@ for(const path of pages) {
   assert(html.includes('<main'),path+' needs main');
   assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
   assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
-  const revision=path==='pricing.html'?15:17;
+  const revision=path==='contact.html'?17:18;
   assert(html.includes('Updated '+revision+' December 2026'),path+' missing revision date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
@@ -19,8 +19,7 @@ for(const path of pages) {
   assert(!html.includes('Real sales are not open.'),path+' hardcoded sales status');
   for(const link of pages)assert(html.includes('href="'+link+'"'),path+' missing link '+link);
 }
-for(const path of ['index.html','start.html','about-preview.html',
-                   'sample-plan.html','live-checkout.html','live-recover.html']) {
+for(const path of ['index.html','start.html','coaching.html','live-checkout.html','live-recover.html']) {
   const html=file(path);
   assert(!html.includes('Privacy (draft)'));
   assert(!html.includes('Terms (draft)'));
@@ -99,7 +98,7 @@ assert(refunds.includes('7 calendar days'));
 assert(refunds.includes('original payment method'));
 assert(refunds.includes('applicable statutory deadlines'));
 assert(file('index.html').includes('data-edit="footer_tagline"'));
-assert(file('start.html').includes('src="app.js"'));
+assert(file('start.html').includes('url=/live-checkout.html'));
 assert(file('live-payment-flow.js').includes('href="/privacy.html"'));
 assert(file('live-payment-flow.js').includes('href="/terms.html"'));
 assert(file('live-payment-flow.js').includes('href="/refund-policy.html"'));
@@ -111,4 +110,4 @@ for(const flag of ['LIVE_PAYMENTS_ENABLED','CONTENT_REVIEW_APPROVED',
   assert.equal(cfg.vars[flag],'false','Unreviewed product must keep '+flag+' false');
 }
 assert.equal(cfg.vars.APPROVED_RULES_VERSION,'NO_APPROVED_MODEL_YET');
-console.log('PASS: completed customer pages and email delivery terms, protected launch flags, preview unchanged.');
+console.log('PASS: completed customer pages and email delivery terms, protected launch flags, old start links redirect to checkout.');

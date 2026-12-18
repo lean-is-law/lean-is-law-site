@@ -14,6 +14,7 @@
   ],
   "vars": {
     "PAYMENT_MODE": "live",
+    "COACHING_ENABLED": "false",
     "REVOKE_ON_PARTIAL_REFUND": "false",
     "LIVE_PAYMENTS_ENABLED": "false",
     "CONTENT_REVIEW_APPROVED": "false",

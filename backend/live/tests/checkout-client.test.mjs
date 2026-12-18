@@ -21,7 +21,7 @@ assert(gate.includes('live-checkout-loader.js'));
 assert(loader.includes("if(status.checkoutReady!==true"));
 assert(loader.includes("window.LEAN_LIVE_CHECKOUT=true"));
 assert(loader.indexOf("window.LEAN_LIVE_CHECKOUT=true")<
-  loader.indexOf("await load('app.js')"));
+  loader.indexOf("await load('app.js?v=coaching')"));
 assert(loader.includes('NO APPROVED')===false);
 assert(paid.includes("order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')"));
 assert(paid.includes("order.amount!==9900"));

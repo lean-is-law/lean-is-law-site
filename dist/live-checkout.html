@@ -12,22 +12,16 @@
   <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="plan-output-v1.css?v=2">
-  <script src="live-checkout-loader.js?v=2" defer></script>
+  <script src="live-checkout-loader.js?v=3" defer></script>
 </head>
 <body>
-  <div id="live-checkout-gate" role="status" aria-live="polite" style="max-width:700px;margin:60px auto;padding:30px;font-family:Arial,sans-serif;color:#23181b"><h1>Lean is Law checkout is not open yet.</h1><p>We're completing payment security and product reviews. No real payment can be started on this page.</p><p><a href="/">Return to Lean is Law</a></p></div>
+  <div id="live-checkout-gate" role="status" aria-live="polite" style="max-width:700px;margin:60px auto;padding:30px;font-family:Arial,sans-serif;color:#23181b"><h1>Checking checkout availability…</h1><p>Please wait while we check the payment service.</p><p><a href="/">Return to Lean is Law</a></p></div>
   <a class="skip-link" href="#question-title">Skip to questions</a>
   <p id="test-mode-banner" class="preview-bar" hidden><strong>TEST MODE: no real money</strong></p>
   <header class="site-header">
     <a class="wordmark" href="index.html" aria-label="Lean is Law home">LEAN <span>IS LAW</span><span class="brand-dot" aria-hidden="true">.</span></a>
-    <div class="header-right"><span class="preview-label">Secure checkout</span><button class="text-button" type="button" id="sample-toggle" aria-expanded="false" aria-controls="sample-menu">Test examples</button></div>
+    <div class="header-right"><span class="preview-label">Secure checkout</span><a href="coaching.html">1-on-1 coaching</a></div>
   </header>
-  <div class="sample-menu" id="sample-menu" hidden>
-    <div><strong>Start with made-up answers.</strong><p>You can change every answer afterwards.</p></div>
-    <button type="button" data-sample="home">Beginner at home <span>3 days · dumbbells · vegetarian</span></button>
-    <button type="button" data-sample="gym">Regular gym-goer <span>4 days · gym · mixed diet</span></button>
-    <button type="button" data-sample="six">6-day gym example <span>Experienced · build muscle · 6 days</span></button>
-  </div>
   <main class="workspace" id="live-checkout-workspace" hidden>
     <aside class="intro-panel">
       <div class="eyebrow">Made for your everyday</div>
@@ -39,7 +33,7 @@
       </div>
       <div class="intro-bottom"><span class="small-mark" aria-hidden="true">L / L</span><p>Workouts and nutrition.<br>Built around the person.</p></div>
     </aside>
-    <section class="question-area" aria-label="Fitness questionnaire preview">
+    <section class="question-area" aria-label="Fitness questionnaire">
       <div class="preview-note"><span class="note-label">Paid plan checkout</span><p>For buyers aged 18–64 in India. Do not enter medical details. Review <a href="/privacy.html" target="_blank" rel="noopener">how we use your answers</a> before starting. You can leave before placing an order.</p></div>
       <div class="form-shell">
         <div class="step-heading"><span id="step-count">Step 1 of 10</span><span id="step-topic">About you</span></div>

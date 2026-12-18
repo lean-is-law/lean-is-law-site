@@ -30,7 +30,7 @@ for(const mode of ['live','test']){
   const checkout='https://checkout.razorpay.com',turnstile='https://challenges.cloudflare.com';
   for(const file of readdirSync(dist).filter(p=>p.endsWith('.html'))){
     for(const path of ['/'+file,'/'+file.slice(0,-5),...(file==='index.html'?['/']:[])]){
-      const paid=['live-checkout.html','live-recover.html'].includes(file);
+      const paid=['live-checkout.html','live-recover.html','coaching.html'].includes(file);
       const launch=['index.html','pricing.html','start.html'].includes(file);
       const p=policy(site,path);
       assert.deepEqual(p['default-src'],["'self'"]);

@@ -405,3 +405,116 @@ test('a pre-migration verified order can finalize against its original profile d
   const {access_token}=await (await t.verify()).json();await t.finalize(access_token);
   assert(t.plan());assert.equal(t.state.mail.length,1);
 });
+
+import {times,questions} from '../coaching.mjs';
+function coaching(){
+  const f=setup(),{env,state,script,request,post}=f;
+  const events=new Map();
+  env.TEST_RECIPIENT_EMAIL=testConfig.vars.TEST_RECIPIENT_EMAIL;
+  state.now=Date.parse('2026-12-18T00:00:00+05:30');
+  state.payment.amount=49900;
+  script.Utilities.computeDigest=(_,id)=>Array.from(Buffer.from(hmac(id,'session'),'hex'));
+  script.Utilities.DigestAlgorithm={SHA_256:'sha'};
+  script.Utilities.formatDate=()=> 'Fri, 18 Dec 2026, 6:00 AM';
+  script.Calendar={Events:{
+    insert:(data,calendar,opts)=>{
+      if(events.has(data.id))throw Error('duplicate');
+      if(calendar!=='primary'||opts.conferenceDataVersion!==1)throw Error('calendar');
+      events.set(data.id,{...data,hangoutLink:'https://meet.google.com/abc-mock-xyz'});
+      return events.get(data.id);
+    },get:(_,id)=>events.get(id),remove:(_,id)=>events.delete(id)
+  }};
+  const slots=()=>request('/api/coaching/slots');
+  const input={email:env.TEST_RECIPIENT_EMAIL,slot:times(state.now)[0],answers:questions.map(q=>q[1]),
+    consent:true,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
+  return {...f,events,slots,input,book:(changes={})=>post('/api/coaching/orders',{...input,...changes}),
+    check:(sig=hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET))=>post('/api/coaching/verify',{
+      razorpay_payment_id:pay,razorpay_order_id:order,razorpay_signature:sig})};
+}
+test('coaching lists eight IST hours every day, respects notice, exclusions, origin and the pause switch',async()=>{
+  const {slots,db,input,state,env,request,book}=coaching();
+  const list=await (await slots()).json();
+  assert.equal(list.slots.length,112);
+  assert.equal(list.questions.length,5);
+  for(let i=0;i<14;i++)assert.deepEqual(list.slots.slice(i*8,i*8+8).map(ms=>(ms-state.now)/3600000-24*i),[6,7,10,11,15,16,19,20]);
+  db.prepare('INSERT INTO coaching_blackouts(slot) VALUES (?)').bind(input.slot).run();
+  assert(!(await (await slots()).json()).slots.includes(input.slot));
+  assert.equal((await book()).status,409);
+  state.now=input.slot+1;
+  assert.equal((await (await slots()).json()).slots[0],input.slot+4*3600000);
+  assert.equal((await request('/api/coaching/slots',{headers:{Origin:'https://example.com'}})).status,403);
+  env.COACHING_ENABLED='paused';
+  assert.equal((await slots()).status,503);
+  assert.equal((await book()).status,503);
+});
+test('invalid answers, date, consent, email and challenge cannot reserve an hour',async()=>{
+  const {book,input,db}=coaching();
+  for(const invalid of [{answers:[]},{answers:[...input.answers.slice(1),'custom']},{consent:false},
+      {slot:input.slot+500},{email:'other@example.com'},{turnstileToken:''}]){
+    assert([400,403].includes((await book(invalid)).status));
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM coaching_bookings').first().n,0);
+});
+test('one reservation wins, server sets ₹499 and failed order creation releases the hold',async()=>{
+  const {book,state,slots,input}=coaching();
+  state.orderResponse=()=>Response.json({error:true},{status:500});
+  assert.equal((await book()).status,503);
+  state.orderResponse=null;
+  const responses=await Promise.all([book({amount:9900}),book()]);
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+  assert.equal((await responses.find(r=>r.ok).json()).amount,49900);
+  assert(!(await (await slots()).json()).slots.includes(input.slot));
+  state.now+=12*60000;
+  assert((await (await slots()).json()).slots.includes(input.slot));
+});
+test('signed capture after closing checkout sends one Meet link and one private coach brief, refund releases slot',async()=>{
+  const {book,check,events,webhook,slots,state,input,plan}=coaching();
+  assert.equal((await book()).status,201);
+  assert.equal((await check('0'.repeat(64))).status,403);
+  state.payment.amount=9900;
+  assert.equal((await (await check()).json()).state,'pending');
+  assert.equal(events.size,0);
+  state.payment.amount=49900;
+  assert.equal((await webhook()).status,200);
+  assert.equal((await (await check()).json()).delivered,true);
+  assert.equal((await webhook()).status,200);
+  assert.equal(events.size,1);
+  const event=[...events.values()][0];
+  assert.equal(Date.parse(event.start.dateTime),input.slot);
+  assert.equal(Date.parse(event.end.dateTime)-input.slot,3600000);
+  assert(!JSON.stringify(event).includes(input.answers[0]));
+  assert.equal(state.mail.length,2);
+  assert.match(state.mail[0].body,/meet\.google\.com/);
+  assert(!state.mail[0].body.includes(input.answers[0]));
+  assert(input.answers.every(a=>state.mail[1].body.includes(a)));
+  assert(!plan());
+  state.payment.amount_refunded=49900;
+  assert.equal((await webhook('refund.processed','evt_refund000001')).status,200);
+  assert.equal(events.size,0);
+  assert.equal((await (await check()).json()).state,'cancelled');
+  assert((await (await slots()).json()).slots.includes(input.slot));
+});
+test('missed webhook reconciles, retries mail with same event, then removes old answers',async()=>{
+  const {book,events,tick,state,db,script}=coaching();
+  await book();state.now+=15*60000;
+  const send=script.MailApp.sendEmail;
+  script.MailApp.sendEmail=m=>{if(state.mail.length)throw Error('quota');send(m);};
+  await tick();
+  assert.equal(state.mail.length,1);
+  script.MailApp.sendEmail=send;
+  state.now+=15*60000;await tick();
+  assert.equal(events.size,1);
+  assert.equal(state.mail.length,2);
+  state.now+=32*86400000;await tick();
+  assert.equal(db.prepare('SELECT answers FROM coaching_bookings').first().answers,null);
+});
+test('late payment is flagged for help without double-booking a new customer',async()=>{
+  const {book,db,state,check,events,input}=coaching();
+  await book();state.now+=13*60000;
+  db.prepare("UPDATE coaching_bookings SET state='expired'").run();
+  db.prepare("INSERT INTO coaching_bookings(receipt,slot,created,expires,state) VALUES('other',?,?,?,'confirmed')")
+    .bind(input.slot,state.now,state.now).run();
+  assert.equal((await (await check()).json()).state,'review');
+  assert.equal(events.size,0);
+  assert.equal(state.mail.length,2);
+});

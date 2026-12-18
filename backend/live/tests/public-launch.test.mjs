@@ -57,7 +57,7 @@ for(const [site,mode] of [['leanislaw','live'],['leanislaw-staging','test']]){
       vm.runInNewContext(source('payment-site.js'),context);
       await vm.runInNewContext(source('live-checkout-loader.js'),context);
       assert.equal(workspace.hidden,mode!==statusMode);
-      assert.equal(scripts.includes('app.js'),mode===statusMode);
+      assert.equal(scripts.includes('app.js?v=coaching'),mode===statusMode);
       assert.equal(banner.hidden,mode!=='test'||mode!==statusMode);
     }
   });
