@@ -10,7 +10,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {launchCheck} from './launch-check.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='0ee83c77fddc54706599cb194a2ea42b6aebd795';
+const reviewed='dc33f1fc663bff00db34333888e5bb5bb1e57fb5';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';

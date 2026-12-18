@@ -8,7 +8,7 @@ In PowerShell, run these lines one at a time. Stop on any error. The existing ch
 
 ```powershell
 Set-Location 'E:\Lean Is Law\checkout-work'
-git -c safe.directory='E:/Lean Is Law/checkout-work' fetch origin coaching/one-to-one
+git -c safe.directory='E:/Lean Is Law/checkout-work' fetch origin coaching/meet-delivery-fix
 git -c safe.directory='E:/Lean Is Law/checkout-work' worktree add --detach '..\coaching-work' FETCH_HEAD
 Set-Location '..\coaching-work'
 $node = '..\Tools\node.exe'
@@ -47,6 +47,19 @@ $testConfig = 'backend/live/wrangler.payments-test.jsonc'
 - Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. A closed checkout releases the hold after 12 minutes.
 - After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes the five answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
 - Check ₹99 test purchase, PDF email, recovery and full-refund blocking still work. Review the published staging terms, privacy, prices and cancellation wording. Resolve any delivery or policy concerns before enabling bookings.
+
+### When a confirmed booking has no email
+
+Keep the original booking. Use **Check email status** in the original tab or let the 15-minute retry run. Meet opens when the customer follows the emailed link. For a test update with the booking tables already present, skip the database command above. The two test deployments preserve existing bookings.
+
+In the test database, check just the delivery status. Keep all order details private.
+
+```sql
+SELECT state, notified, COUNT(*) AS total FROM coaching_bookings
+WHERE state IN ('confirmed','review','cancelled') GROUP BY state, notified;
+```
+
+Matching state and notified values mean Google acknowledged the request. A pending label is retried. For `pending:unauthorized`, check the version serving test requests in Apps Script Executions and the existing signing configuration. Older PDF-only versions reject coaching requests. For `calendar_error`, check Calendar access and run **prepareCoaching**. For `meeting_pending`, wait for the existing event. For `meeting_failed`, check its conference status. For `buyer_mail`, `coach_mail` or `mail_daily_limit`, check the sender's permissions and quota. The old script can return only a general `mail_send_unavailable` for several of these cases. Never share signing secrets, private Meet URLs or raw responses.
 
 ## 4. Publish only after testing
 
@@ -167,7 +180,7 @@ Use this on the original Windows computer from the checkout-work directory. It u
 ```
 
 - `--check` runs public read-only checks while paused. `--open` repeats them, checks the names of the eight Cloudflare secrets and asks about the five release decisions individually. Confirm only completed items. A pending review, a failed test or an unresolved policy decision means stop. Press Enter to decline. A readiness check cannot validate the secret values, prove delivery of a real purchase or provide legal approval.
-- The tool uses the reviewed code and website from commit `0ee83c7` and refuses to open if those inputs differ. It stores your confirmations and date under `%LOCALAPPDATA%\LeanIsLaw`. It builds temporary release copies for Cloudflare. Git files, staging settings, saved orders and existing keys stay unchanged.
+- The tool uses the code and website from commit `dc33f1f` and refuses to open if those inputs differ. It stores your confirmations and date under `%LOCALAPPDATA%\LeanIsLaw`. It builds temporary release copies for Cloudflare. Git files, staging settings, saved orders and existing keys stay unchanged.
 - Cloudflare may ask about replacing remote configuration. Check the target names are `leanislaw-payments-live` and `leanislaw`. Leave the window open. The service is deployed with sales paused, followed by the website. After verifying both, the tool asks for `OPEN BOTH`. This allows real customers to pay ₹99 for a PDF or ₹499 for a session. Press Enter to leave sales paused. Only the final deployment enables new orders.
 - If final verification fails the tool attempts to restore the paused payment service. A closed window, interruption or failed restore can leave the status unknown. Check the [live status](https://leanislaw-payments-live.therealaarkay.workers.dev/api/status) and pause if needed. Never retry a customer charge to diagnose a failed confirmation.
 
