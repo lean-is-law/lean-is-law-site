@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createHmac} from 'node:crypto';
+import {createHmac,randomUUID} from 'node:crypto';
 import vm from 'node:vm';
 import {createLiveApp} from '../live-worker.mjs';
 import {deliverPurchasedPdf} from '../email-delivery.mjs';
@@ -21,11 +21,15 @@ const hmac=(s,key)=>createHmac('sha256',key).update(s).digest('hex');
 
 function setup(){
   const db=new TestD1();
+  // Mock-only provider configuration: generate throwaway values in memory.
+  // No real provider credentials or deployment URLs are needed to run this suite.
+  const fake=()=>randomUUID()+randomUUID();
   const env={...testConfig.vars,PAYTEST_DB:db,TEST_RECIPIENT_EMAIL:'buyer@example.com',
-    RAZORPAY_KEY_ID:'rzp_test_fixture',RAZORPAY_KEY_SECRET:'fixture-secret',RAZORPAY_WEBHOOK_SECRET:'fixture-webhook',
-    TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ORDER_RATE_LIMIT_SALT:'fixture-only-salt-for-order-tests',
-    EMAIL_WEBAPP_URL:'https://script.google.com/macros/s/mock123456789abcdef/exec',
-    EMAIL_BRIDGE_SECRET:'fixture-only-mail-bridge-secret-12345',ADMIN_TOKEN:'fixture-support-authentication-123456789'};
+    RAZORPAY_KEY_ID:'rzp_test_fixture',RAZORPAY_KEY_SECRET:fake(),RAZORPAY_WEBHOOK_SECRET:fake(),
+    // Cloudflare's documented public always-pass testing secret (not a live credential).
+    TURNSTILE_SECRET:'1x0000000000000000000000000000000AA',ORDER_RATE_LIMIT_SALT:fake(),
+    EMAIL_WEBAPP_URL:new URL('/macros/s/'+fake()+'/exec','https://script.google.com').href,
+    EMAIL_BRIDGE_SECRET:fake(),ADMIN_TOKEN:fake()};
   const state={now:1_800_000_000_000,quota:100,mail:[],providerCalls:[],payment:{
     id:pay,order_id:order,amount:9900,currency:'INR',status:'captured',captured:true,amount_refunded:0}};
   const props=new Map([['EMAIL_BRIDGE_SECRET',env.EMAIL_BRIDGE_SECRET]]);
@@ -404,4 +408,30 @@ test('a pre-migration verified order can finalize against its original profile d
   t.db.prepare('UPDATE live_orders SET pending_plan_json=NULL').run();
   const {access_token}=await (await t.verify()).json();await t.finalize(access_token);
   assert(t.plan());assert.equal(t.state.mail.length,1);
+});
+
+test('V2 stays gated unless explicitly selected in isolated test mode; frozen V2 plan emails and re-downloads unchanged',async()=>{
+  const V2=(await import('../../../dist/plan-v2.js')).default;
+  const t=setup(),v2={...V2.sample('home'),confirmed:true};
+  const body={answers:v2,consent:true,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
+  assert.equal((await t.post('/api/orders',body)).status,422);
+  t.env.V2_TEST_ENABLED='true';
+  const status=await (await t.request('/api/status')).json();
+  assert.equal(status.activeRulesVersion,V2.version);assert.equal(status.checkoutReady,true);
+  assert.equal((await t.post('/api/orders',{...body,answers:{...v2,allergyStatus:'yes'}})).status,422);
+  assert.equal((await t.post('/api/orders',{...body,answers})).status,422);
+  assert.equal((await t.post('/api/orders',body)).status,201);
+  const {access_token}=await (await t.verify()).json();
+  // Version gate can be turned off without destroying a frozen, verified test order.
+  t.env.V2_TEST_ENABLED='false';
+  assert.equal((await t.post('/api/plans/finalize',{answers:{...v2,priority:'cardio'}},access_token)).status,409);
+  const response=await t.post('/api/plans/finalize',{answers:v2},access_token);assert.equal(response.status,200);
+  const data=await response.json();assert.equal(data.plan.rulesVersion,V2.version);
+  assert.equal(data.plan.workout.schedule.length,7);assert.equal(data.plan.food.days.length,7);
+  assert.equal(data.plan.details.suitableForSale,false);assert.equal(data.plan.testOrder,order);
+  assert.equal(t.state.mail.length,1);assert.equal(data.emailDelivery,'sent');
+  const read=await (await t.request('/api/plans/me',{headers:{Authorization:'Bearer '+access_token}})).json();
+  assert.deepEqual(read.plan,data.plan);assert.deepEqual(Pdf.exportDocument(read.plan),Pdf.exportDocument(data.plan));
+  const again=await (await t.post('/api/plans/finalize',{answers:{...v2,priority:'cardio'}},access_token)).json();
+  assert.equal(again.already_finalized,true);assert.deepEqual(again.plan,data.plan);assert.equal(t.state.mail.length,1);
 });

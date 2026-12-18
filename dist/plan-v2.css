@@ -1,0 +1,20 @@
+/* V2 additions to the existing Lean Is Law visual system. */
+.v2-fieldset{margin:26px 0;border:0;padding:0;min-width:0}
+.v2-fieldset legend{font-weight:700;font-size:16px;line-height:1.45;margin-bottom:12px}
+.v2-check .choice-indicator{border-radius:4px}
+.v2-check:has(input:checked) .choice-indicator:after{content:"";width:5px;height:9px;border:solid white;border-width:0 2px 2px 0;transform:rotate(45deg);background:transparent;border-radius:0;inset:1px auto auto 5px}
+.v2-group,.v2-review{border:1px solid #dfd5d9;border-radius:10px;margin:12px 0;background:white;padding:14px 17px}
+.v2-group summary,.v2-review summary{cursor:pointer;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.v2-review-short{display:block;font-size:13px;font-weight:400;color:#765f68;margin:3px 0 0 18px}
+.v2-review dl{margin:14px 0}
+.v2-review dl>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:14px;border-top:1px solid #eee4e9;padding:8px 0;font-size:14px;overflow-wrap:anywhere}
+.v2-review dt{color:#765f68}.v2-review dd{margin:0;font-weight:600}
+.v2-final-card{border:1px solid #d5bac3;border-radius:10px;padding:17px;margin-top:24px;background:#fff}
+.v2-final-card h3{font-size:21px;margin:0 0 8px}.v2-consent{font-size:14px;line-height:1.55;margin-top:16px}
+.v2-time-grid{display:grid;gap:12px;margin:16px 0 0}
+.v2-time-grid label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px}
+.v2-time-grid select{font:inherit;color:inherit;padding:10px;border:1px solid #cdbdc4;border-radius:6px;background:#fff;max-width:65%}
+.v2-calendar{display:grid;gap:7px;margin:20px 0}
+.v2-calendar>div{display:grid;grid-template-columns:110px 1fr;gap:12px;border-bottom:1px solid #e2d6db;padding:10px 0;overflow-wrap:anywhere}
+.info-box ul{padding-left:21px;margin:9px 0;font-size:14px;line-height:1.7}
+@media(max-width:450px){.v2-review dl>div{grid-template-columns:1fr;gap:2px}.v2-calendar>div{grid-template-columns:92px 1fr}}

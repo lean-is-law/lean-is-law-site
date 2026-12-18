@@ -74,6 +74,10 @@
   }
   function potentialCandidate(answers){
     try{
+      if(answers?.version&&answers.version===window.LeanPlanV2?.version){
+        const model=window.LeanPlanV2.build(answers);
+        return window.LeanPlanV2.eligible(model)&&(cfg.mode==='test'||model.details.suitableForSale===true);
+      }
       const model=window.LeanPlanDetails.enrich(
         window.LeanPlanPersonalizer.build(answers));
       const p=model.profile||{};
@@ -137,7 +141,7 @@
     panel.hidden=false;
     const summary=q(panel,'[data-pay-summary]');
     if(summary)summary.textContent=
-      'Your saved purchase contains '+(model.workout?.schedule||[]).length+
+      'Your saved purchase contains '+(model.rulesVersion===window.LeanPlanV2?.version?model.workout.plannedDays:(model.workout?.schedule||[]).length)+
       ' activity days and '+(model.food?.days||[]).length+
       ' days of meal ideas.';
     displayCode(current,false);

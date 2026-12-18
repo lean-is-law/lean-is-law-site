@@ -71,6 +71,7 @@
         this.text('Test order '+this.testOrder,M+180,59,9,white);
       }else this.rule(64);
       this.y=86;
+      if(this.continuation){this.text(this.continuation,M,this.y,10,red,true);this.y+=22;}
     }
     enough(height=20){
       if(!this.ops||this.y+height>END)this.page();
@@ -143,8 +144,10 @@
       return new TextEncoder().encode(pdf);
     }
   }
+  const isV2=model=>model?.rulesVersion==='lean-v2-2026-12-draft';
   function eligible(model){
     const p=model&&model.profile;
+    if(isV2(model))return Boolean(p&&model.status==='draft'&&p.age>=18&&p.age<65&&p.limitations==='none'&&p.allergyStatus==='none'&&model.workout?.status==='example'&&model.workout.schedule?.length===7&&model.food?.status==='example'&&model.food.days?.length===7&&Array.isArray(model.profileSummary)&&typeof model.details?.suitableForSale==='boolean');
     return Boolean(p&&model.status==='draft'&&
       model.workout&&model.workout.status==='example'&&
       model.food&&model.food.status==='example'&&
@@ -156,6 +159,7 @@
     if(!eligible(model))throw Error('A complete preview PDF is unavailable for this profile. Review is needed.');
     // A test order or a free preview must never carry a purchase label.
     const approved=model.details.suitableForSale===true && !testOrder && !preview;
+    if(isV2(model))return exportV2(model,approved,testOrder);
     const w=new Canvas(approved,testOrder),p=model.profile,guide=model.details;
     w.page();
     w.box(M,88,W-M*2,197,black);
@@ -274,6 +278,101 @@
     if(approved)w.lines('For help with your verified purchase, see the support and refund information on the Lean is Law website.',{size:9.7,leading:14});
     return w.bytes();
   }
+
+  function exportV2(model,approved,testOrder){
+    const w=new Canvas(approved,testOrder);
+    const list=items=>(items||[]).join(', ');
+    const equipmentLabels={dumbbells:'Dumbbell(s)',wall:'Wall',chair:'Stable chair',bench:'Bench',bands:'Resistance band',kettlebell:'Kettlebell',chestPress:'Chest press machine',latPulldown:'Lat pulldown machine',seatedRow:'Seated row machine',legPress:'Leg press machine',legExtension:'Leg extension machine',legCurl:'Leg curl machine',treadmill:'Treadmill',bike:'Stationary bike',elliptical:'Elliptical',rower:'Rowing machine',stairs:'Stair machine',rope:'Jump rope'};
+    const equip=items=>list((items||[]).map(e=>equipmentLabels[e]||e))||'None';
+    const phase=(title,minutes,items)=>{
+      w.enough(54);w.title(title+' | '+minutes+' min');
+      for(const item of items){
+        w.enough(48);
+        w.lines(item.name+' ('+item.minutes+' min)',{bold:true,size:9.8,leading:12,after:2});
+        w.lines(item.instructions,{size:9.3,leading:12,after:4});
+      }
+    };
+    w.page();w.box(M,88,W-M*2,182,black);
+    w.text('YOUR WEEK.',M+23,113,35,white,true);
+    w.text('YOUR ROUTINE.',M+23,160,31,white,true);
+    w.box(M+23,219,67,4,red);
+    w.text('LEAN IS LAW / '+(approved?'PERSONALISED FITNESS PLAN':'V2 DEVELOPMENT PREVIEW'),M+23,237,9.5,white,true);
+    w.y=296;
+    w.lines('Workouts, meals and your schedule',{size:21,bold:true,leading:27,after:10});
+    w.notice(approved?'Your plan is based on your confirmed answers. It is general exercise and meal guidance, not an individual medical or dietetic assessment.':'FOR REVIEW ONLY. Fictional profile. The expanded workouts and meal ideas have not yet been professionally approved. No purchase or medical clearance is implied.');
+    w.heading('Your starting profile');
+    for(const group of model.profileSummary){
+      w.enough(70);
+      w.title(group.title);
+      for(const row of group.rows)w.info(row[0],row[1]);
+      w.space(8);
+    }
+    w.lines('Optional body measurements are recorded only for reference; no body targets, calorie prescription or lifting loads are calculated.',{size:9.4,color:gray,leading:13});
+    w.page();w.heading('01 / Your seven-day calendar');
+    w.lines(model.workout.guidance,{size:10,leading:14,after:16});
+    for(const day of model.workout.schedule){
+      w.enough(48);
+      w.text(day.day,M,w.y,11,black,true);
+      w.lines(day.title+(day.availableMinutes?' | '+day.availableMinutes+' min total':''),{x:M+130,width:W-M*2-130,color:day.kind==='training'?red:gray,bold:true,size:10.2,leading:15,after:4});
+      if(day.kind!=='training')w.lines(day.activityOption,{x:M+130,width:W-M*2-130,size:9.2,color:gray,leading:13,after:4});
+      w.rule(w.y);w.y+=10;
+    }
+    w.notice('Times include warm-up, exercises, rest, transitions and cool-down. Finish earlier if needed. Do not make up a missed session by doubling the next one.');
+    w.heading('02 / How to use the sessions');
+    w.lines(model.details.exerciseGuidance.startingLevel,{size:10,leading:14,after:10});
+    w.lines(model.details.exerciseGuidance.effort,{size:10,leading:14,after:10});
+    for(const day of model.workout.schedule.filter(d=>d.kind==='training')){
+      w.continuation=null;w.page();w.continuation=day.day.toUpperCase()+' / SESSION CONTINUED';w.lines(day.day.toUpperCase(),{size:11,color:red,bold:true,leading:17});
+      w.lines(day.title,{size:24,bold:true,leading:29,after:7});
+      w.notice(day.availableMinutes+' min total | Warm-up '+day.warmUpMinutes+' min | Main '+day.mainMinutes+' min | Cool-down '+day.coolDownMinutes+' min');
+      phase('A / Pre-workout warm-up',day.warmUpMinutes,day.warmup);
+      w.space(5);w.title('B / Main workout');
+      w.lines('Each block includes practice, rest and transitions. Use a comfortable pace and finish early if required.',{size:9.2,color:gray,leading:13,after:9});
+      for(const [i,ex] of day.exercises.entries()){
+        w.enough(70);
+        w.lines((i+1)+'. '+ex.name,{size:11,bold:true,leading:15,after:3});
+        w.lines(ex.blockMinutes+' min block | '+ex.sets+' set'+(ex.sets===1?'':'s')+' | '+ex.repetitions+(ex.restSeconds?' | '+ex.restSeconds+' sec rest':''),{size:9.4,color:red,leading:13,after:3});
+        w.lines('Equipment: '+equip(ex.requires)+' | '+(ex.position==='floor'?'Floor-based':'No floor work'),{size:9.2,color:gray,leading:13,after:3});
+        w.lines('How: '+ex.technique,{size:9.3,leading:13,after:3});
+        if(ex.alternative)w.lines('Compatible alternative: '+ex.alternative.name+' (equipment: '+equip(ex.alternative.requires)+'). '+ex.alternative.technique,{size:9.1,color:gray,leading:12,after:3});
+        w.rule(w.y);w.y+=7;
+      }
+      phase('C / Post-workout cool-down',day.coolDownMinutes,day.cooldown);
+    }
+    w.continuation=null;w.page();w.heading('03 / Progress & recovery');
+    w.lines(model.details.exerciseGuidance.progress,{size:10,leading:14,after:12});
+    w.notice(model.details.exerciseGuidance.effort);
+    w.title('Your practical priorities');
+    w.lines(model.habit.dailyContext,{size:10,leading:14,after:7});
+    for(const action of model.habit.actions)w.lines('- '+action,{size:10,leading:14,after:8});
+    w.page();w.heading('04 / Seven days of meal ideas');
+    w.notice(model.food.guidance);
+    for(const [dayIndex,d] of model.food.days.entries()){
+      w.continuation=null;if(dayIndex>0)w.page();
+      w.heading(d.day+' / Meal ideas');w.continuation=d.day.toUpperCase()+' / MEAL IDEAS CONTINUED';
+      for(const [slot,m] of Object.entries(d.meals)){
+        w.enough(75);
+        w.lines(slot.toUpperCase(),{size:9.4,color:red,bold:true,leading:14,after:2});
+        w.lines(m.name,{size:12.4,bold:true,leading:16,after:4});
+        w.lines('Ingredients: '+list(m.ingredients)+'.',{size:10.5,color:gray,leading:14,after:4});
+        w.lines(m.source+(m.minutes?' | approx. '+m.minutes+' min for the described preparation':'')+'. '+m.method,{size:10.5,leading:14,after:15});
+      }
+      w.rule(w.y);w.y+=12;
+    }
+    w.continuation=null;w.page();w.heading('05 / Preparation & substitutions');
+    w.notice('Check actual ingredients, preparation conditions and availability. These alternatives respect listed non-medical preferences; they are not allergy clearance, fixed portions or restricted eating plans.');
+    w.title('Compatible alternative meal ideas');
+    for(const m of model.food.swaps){
+      w.enough(80);w.lines(m.name,{size:10.7,bold:true,leading:14,after:4});
+      w.lines('Ingredients: '+list(m.ingredients)+'. '+m.method,{size:9.3,leading:13,after:10});
+    }
+    w.title('Ingredient reference');
+    w.lines(list(model.food.shopping),{size:10,leading:14,after:13});
+    w.notice(model.details.foodGuidance.warning);
+    if(approved)w.lines('For help with your verified purchase, see the support and refund information on the Lean Is Law website.',{size:9.7,leading:13});
+    return w.bytes();
+  }
+
   function download(model,filename='lean-is-law-plan-preview.pdf',options){
     const bytes=exportDocument(model,options);
     if(typeof Blob==='undefined'||typeof URL==='undefined'||!URL.createObjectURL)
