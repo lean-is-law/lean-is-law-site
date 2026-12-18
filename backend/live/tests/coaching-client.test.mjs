@@ -29,7 +29,7 @@ test('booking form runs from date through five required questions to verified su
       state.orders++;state.request=body;
       return Response.json({slot:body.slot,order_id:'order_fixture',amount:49900,currency:'INR',razorpay_key_id:'rzp_test_fixture'});
     }
-    if(url.endsWith('/verify'))return Response.json({state:state.verified?'confirmed':'pending',slot:slots[2],delivered:true});
+    if(url.endsWith('/verify'))return Response.json({state:state.verified?'confirmed':'pending',slot:slots[2],delivered:state.delivered});
     throw Error('unexpected request');
   };
   const window={LeanPaymentSite:{api:'https://example.invalid',mode:'test'},
@@ -59,5 +59,11 @@ test('booking form runs from date through five required questions to verified su
   assert.match(e.status.textContent,/pending/);
   state.verified=true;await e.retry.onclick();
   assert.equal(e.result.heading.textContent,'Your session is booked');
+  assert.match(e.test.textContent,/therealaarkay@gmail.com/);
+  assert.match(e.details.textContent,/Do not pay again/);
+  assert.equal(e.retry.textContent,'Check email status');
+  state.delivered=true;await e.retry.onclick();
+  assert.match(e.details.textContent,/Open the Google Meet link/);
+  assert(e.retry.hidden);
   assert.equal(state.orders,1);
 });

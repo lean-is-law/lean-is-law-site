@@ -109,6 +109,13 @@ function validSession_(m){
     Array.isArray(m.answers)&&m.answers.length===(m.state==='confirmed'?5:0)&&
     m.answers.every(function(a){return typeof a==='string'&&a.length<80&&!/[\r\n]/.test(a);});
 }
+function meetLink_(event){
+  if(!event||event.status==='cancelled')return '';
+  var links=[event.hangoutLink];
+  var entries=event.conferenceData&&event.conferenceData.entryPoints||[];
+  entries.forEach(function(p){if(p.entryPointType==='video')links.push(p.uri);});
+  return links.find(function(url){return typeof url==='string'&&/^https:\/\/meet\.google\.com\/[a-z0-9-]+$/i.test(url);})||'';
+}
 function meeting_(m,id){
   var event;
   try{
@@ -123,13 +130,16 @@ function meeting_(m,id){
     // A retry may find the original event even if the insert response was lost.
     event=Calendar.Events.get('primary',id);
   }
-  for(var i=0;i<3&&!event.hangoutLink;i++){
+  for(var i=0;i<3&&event&&!meetLink_(event);i++){
+    if(event.status==='cancelled')return {error:'meeting_failed'};
+    var request=event.conferenceData&&event.conferenceData.createRequest;
+    if(request&&request.status&&request.status.statusCode==='failure')return {error:'meeting_failed'};
     Utilities.sleep(700);
     event=Calendar.Events.get('primary',id);
   }
-  if(event.status==='cancelled'||!/^https:\/\/meet\.google\.com\/[a-z0-9-]+$/i.test(event.hangoutLink))
-    throw Error('Meeting pending');
-  return event.hangoutLink;
+  if(!event)return {error:'calendar_error'};
+  var link=meetLink_(event);
+  return link?{link:link}:{error:'meeting_pending'};
 }
 function sessionMail_(m,props){
   var coach='therealaarkay@gmail.com';
@@ -141,8 +151,11 @@ function sessionMail_(m,props){
   var title=(m.mode==='test'?'[TEST] ':'')+'Lean is Law | ';
   var text='',extra='';
   if(m.state==='confirmed'){
+    var meeting;
+    try{meeting=meeting_(m,id);}catch(_){return reply_({ok:false,error:'calendar_error'});}
+    if(meeting.error)return reply_({ok:false,error:meeting.error});
     title+='Your 1-on-1 is confirmed';
-    text='Join your private coaching session on Google Meet\n'+meeting_(m,id);
+    text='Join your private coaching session on Google Meet\n'+meeting.link;
     var labels=['Goal','Experience','Training frequency','Training location','Focus'];
     extra='\n\n'+m.answers.map(function(a,i){return labels[i]+' — '+a;}).join('\n');
   }else if(m.state==='review'){
@@ -156,11 +169,14 @@ function sessionMail_(m,props){
   }
   text+='\n\n'+when+'\nOrder '+m.order_id;
   var flag=key+'_'+m.state;
+  if(MailApp.getRemainingDailyQuota()<1)return reply_({ok:false,error:'mail_daily_limit'});
   if(!props.getProperty(flag)){
-    MailApp.sendEmail({to:m.email,subject:title,body:text,name:'Lean is Law',replyTo:coach});
+    try{MailApp.sendEmail({to:m.email,subject:title,body:text,name:'Lean is Law',replyTo:coach});}
+    catch(_){return reply_({ok:false,error:'buyer_mail'});}
     props.setProperty(flag,'buyer');
   }
-  MailApp.sendEmail({to:coach,subject:'[Coach] '+title,body:text+'\nCustomer '+m.email+extra,name:'Lean is Law'});
+  try{MailApp.sendEmail({to:coach,subject:'[Coach] '+title,body:text+'\nCustomer '+m.email+extra,name:'Lean is Law'});}
+  catch(_){return reply_({ok:false,error:'coach_mail'});}
   props.setProperty(flag,'done');
   return reply_({ok:true,order_id:m.order_id});
 }

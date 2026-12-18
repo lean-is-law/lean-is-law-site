@@ -9,6 +9,7 @@
   let days=[],page=0,slot,info,widget,token='',busy=false,order,payment;
   const tell=(text='',retry)=>{
     $('status').textContent=text;
+    $('retry').textContent='Try again';
     $('retry').hidden=!retry;
     $('retry').onclick=retry||null;
   };
@@ -135,7 +136,12 @@
       if(result.state==='confirmed'&&result.slot===order.slot){
         heading.textContent='Your session is booked';
         $('details').textContent=label(result.slot)+' · 60 minutes. '+(result.delivered?
-          'Check your email for your Google Meet link.':'Your Google Meet link is pending. Check your inbox shortly or email support with this order number.');
+          'Open the Google Meet link in your email at your session time.':
+          'Your Google Meet email is pending. We retry automatically every 15 minutes. Do not pay again. If it is still missing after 30 minutes, contact support with this order number.');
+        if(!result.delivered){
+          tell('',verify);
+          $('retry').textContent='Check email status';
+        }
       }else if(result.state==='review'){
         heading.textContent='We need to arrange another time';
         $('details').textContent='We received your payment but the hour is unavailable. Contact support with your order number for a new time or refund. Do not pay again.';
@@ -171,10 +177,11 @@
     }catch(err){
       token='';lock(false);
       if(['slot_taken','invalid_booking'].includes(err.message))return load('That time is no longer available. Please choose another hour.');
-      const reasons={test_inbox:'Use the approved test inbox.',too_many_attempts:'Too many attempts. Please try later.'};
+      const reasons={test_inbox:'Only therealaarkay@gmail.com can receive test bookings. Enter that address and try again.',too_many_attempts:'Too many attempts. Please try later.'};
       tell(reasons[err.message]||'Could not open checkout. If charged, email support before trying again.',ready);
     }
   };
   $('test').hidden=site?.mode!=='test';
+  if(site?.mode==='test')$('test').textContent='TEST MODE · No real charge · Use therealaarkay@gmail.com for booking emails';
   load();
 })();
