@@ -18,3 +18,13 @@
 .v2-calendar>div{display:grid;grid-template-columns:110px 1fr;gap:12px;border-bottom:1px solid #e2d6db;padding:10px 0;overflow-wrap:anywhere}
 .info-box ul{padding-left:21px;margin:9px 0;font-size:14px;line-height:1.7}
 @media(max-width:450px){.v2-review dl>div{grid-template-columns:1fr;gap:2px}.v2-calendar>div{grid-template-columns:92px 1fr}}
+.v2-fieldset legend,.v2-fieldset .choice>span:last-child,.v2-consent>span:last-child,.v1-facts span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#intake-form .input-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#intake-form .input-grid input{min-width:0}
+@media(max-width:420px){
+  #intake-form .input-grid{grid-template-columns:minmax(0,1fr)}
+  #intake-form .form-actions{gap:10px;flex-wrap:wrap}
+  #intake-form .form-actions button{padding:13px 15px;max-width:100%}
+  #intake-form .v2-final-card{padding:12px}
+  #intake-form .v2-calendar>div{grid-template-columns:86px minmax(0,1fr)}
+}

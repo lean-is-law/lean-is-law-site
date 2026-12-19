@@ -53,7 +53,7 @@
         select('goals','Your training areas',items('goals'),true)+(answers.goals.length>1?select('priority','Which is your highest priority?',[...items('goals').filter(([v])=>answers.goals.includes(v)),['equal','Give them equal priority']]):'');
       case 3:return heading('Let’s understand your starting point.','Measurements are optional. Movement preferences help us select compatible exercises.')+
         '<div class="input-grid">'+number('height','Height','cm',50,300,true,true)+number('weight','Weight','kg',10,500,true,true)+'</div>'+
-        note('Measurements are recorded for reference only; no BMI, calorie target or lifting weight is calculated.')+
+        note('Height and weight are optional. They appear in your review here and are left out of the saved plan.')+
         select('impact','Are you comfortable with jumping or repeated impact?')+select('floor','Are floor exercises comfortable for you?')+note('If pain, injury or a medical condition affects your preference, disclose it in Step 1.');
       case 4:return heading('What best describes your current training experience?','Choose by current routine, confidence and exercise familiarity.')+
         select('experience','Your training experience')+(answers.experience&&answers.experience!=='new'&&answers.goals.length?
@@ -144,6 +144,7 @@
   });
   $('intake-form').addEventListener('submit',e=>{
     e.preventDefault();
+    if($('step-content').querySelector?.('#inline-plan'))return;
     const result=S.normalize(answers);
     const issue=result.errors.find(x=>x.step===step);
     if(issue){error(issue.message,issue.field);return;}

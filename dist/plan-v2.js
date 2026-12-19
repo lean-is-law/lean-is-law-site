@@ -185,7 +185,9 @@
     model.reviewReasons.push(...(model.workout.reasons||[]),...(model.food.reasons||[]));
     if(model.reviewReasons.length){model.status='review';model.workout={status:'review',schedule:[]};model.food={status:'review',days:[]};return model;}
     model.status='draft';
-    model.profileSummary=S.review(p).map((rows,i)=>({title:S.topics[i],rows}));
+    // Keep optional measurements on the review screen only, as promised in the privacy policy.
+    model.profileSummary=S.review(p).map((rows,i)=>({title:S.topics[i],
+      rows:rows.filter(([key])=>key!=='Height'&&key!=='Weight')}));
     const actions={
       time:'Keep the planned session within the confirmed total time. If time runs short, end early rather than skip the preparation or recovery phases.',
       knowledge:'Use the session order and technique notes; practise unfamiliar movements with a qualified trainer before using resistance.',

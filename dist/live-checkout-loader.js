@@ -50,7 +50,7 @@
     await load('plan-pdf.js?v=3&v2=1');
     await load('https://checkout.razorpay.com/v1/checkout.js');
     await load('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
-    await load('live-payment-flow.js?v=2');
+    await load('live-payment-flow.js?v=2&v2=2');
     window.LEAN_LIVE_CHECKOUT=true;
     document.getElementById('test-mode-banner').hidden=mode!=='test';
     gate.hidden=true;

@@ -112,3 +112,11 @@ test('matrix: varying goals, permitted movement, available days, equipment and m
     }
   assert(complete>150);assert(review>0);console.log('V2 matrix:',complete,'compatible profiles;',review,'held for review');
 });
+
+test('measurements are shown at review only and omitted from the saved PDF profile',()=>{
+  const m=build('home',{height:'173.3',weight:'72.4'});
+  assert(S.review(m.profile).flat().some(([k,v])=>k==='Height'&&v==='173.3 cm'));
+  assert(!m.profileSummary.flatMap(g=>g.rows).some(([k])=>k==='Height'||k==='Weight'));
+  const bytes=Buffer.from(pdf.exportDocument(m)).toString('latin1');
+  assert(!bytes.includes('173.3 cm')&&!bytes.includes('72.4 kg'));
+});

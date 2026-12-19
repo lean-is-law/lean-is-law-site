@@ -307,7 +307,7 @@
       for(const row of group.rows)w.info(row[0],row[1]);
       w.space(8);
     }
-    w.lines('Optional body measurements are recorded only for reference; no body targets, calorie prescription or lifting loads are calculated.',{size:9.4,color:gray,leading:13});
+    w.lines('Your saved plan excludes optional height and weight. No body targets, calorie prescription or lifting loads are calculated.',{size:9.4,color:gray,leading:13});
     w.page();w.heading('01 / Your seven-day calendar');
     w.lines(model.workout.guidance,{size:10,leading:14,after:16});
     for(const day of model.workout.schedule){
