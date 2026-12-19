@@ -4,13 +4,15 @@ Use this section if the ₹99 checkout is already open. The booking change is se
 
 ## Combined V2 test checkout with 24-hour notice
 
-For this test update, use the clean `coaching/strict-24h-notice` checkout in `v2-coaching-test` next to Tools. The previous booking tables must already be present. Run the following command instead of the older setup steps below.
+For this test update, use the clean `coaching/ten-question-intake` checkout in `v2-coaching-test` next to Tools. The previous booking tables must already be present. Run the following command instead of the older setup steps below.
 
 ```powershell
 & 'E:\Lean Is Law\Tools\node.exe' 'E:\Lean Is Law\v2-coaching-test\scripts\stage-v2.mjs'
 ```
 
-Wait for **TEST READY**. The script checks that every offered session is more than 24 hours away. It keeps V2 enabled on the test checkout. Do not use the older owner launch script to publish V2 to production.
+Wait for **TEST READY**. The script checks the ten coaching questions, goal-specific follow-ups and the 24-hour deadline. It keeps V2 enabled on the test checkout. Do not use the older owner launch script to publish V2 to production.
+
+On the coaching page, change the goal once and confirm the second question updates. Review all ten selections before the test payment. The coach email groups the ten answers into five lines for the existing Google email script. Confirm that the customer's copy and the Calendar event contain no answers. No Google script change or database migration is needed for the longer form.
 
 ## 1. Get a separate copy on your Windows computer
 
@@ -54,8 +56,8 @@ $testConfig = 'backend/live/wrangler.payments-test.jsonc'
 ```
 
 - Open the [staging homepage](https://leanislaw-staging.therealaarkay.workers.dev/) on desktop and phone. Confirm there is no sample menu. Use **Get My Personalised Plan** and verify that the page shows test mode.
-- Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. An unpaid hold expires after 12 minutes or at the 24-hour booking deadline, whichever comes first.
-- After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes the five answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
+- Choose an hour and answer all ten questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. An unpaid hold expires after 12 minutes or at the 24-hour booking deadline, whichever comes first.
+- After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes all ten answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
 - Check ₹99 test purchase, PDF email, recovery and full-refund blocking still work. Review the published staging terms, privacy, prices and cancellation wording. Resolve any delivery or policy concerns before enabling bookings.
 
 ### When a confirmed booking has no email

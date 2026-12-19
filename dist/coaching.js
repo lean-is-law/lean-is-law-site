@@ -6,7 +6,7 @@
   const time=t=>format(t,{hour:'numeric',minute:'2-digit',hour12:true}).toUpperCase();
   const date=t=>format(t,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
   const label=t=>date(t)+' · '+time(t)+' IST';
-  let days=[],page=0,slot,info,widget,token='',busy=false,order,payment;
+  let days=[],page=0,slot,info,widget,token='',busy=false,order,payment,secondPart=false;
   const notice=86400000;
   const closed='Booking for that hour has closed. Please choose a session more than 24 hours away.';
   let offset=0,expiryTimer,selectedDay;
@@ -100,11 +100,13 @@
     try{
       const data=await api('slots');
       if(data.mode!==site.mode||data.amount!==49900||data.currency!=='INR'||data.duration!==60||
-        data.questions.length!==5||!data.siteKey)throw Error();
+        data.questions.length!==10||!data.siteKey||!data.followUps||
+        !data.questions[0].slice(1).every(goal=>Array.isArray(data.followUps[goal])))throw Error();
       syncClock(data);
       data.slots=data.slots.filter(open);
       if(!data.slots.length)return tell('No sessions are available in the next two weeks. Please check back later.',()=>load());
-      if(!info||JSON.stringify(info.questions)!==JSON.stringify(data.questions))quiz(data.questions);
+      if(!info||JSON.stringify(info.questions)!==JSON.stringify(data.questions)||
+        JSON.stringify(info.followUps)!==JSON.stringify(data.followUps))quiz(data);
       info=data;
       const groups=new Map();
       for(const t of info.slots){
@@ -116,23 +118,44 @@
       refreshTimes();
     }catch{tell('We can’t show available times right now. Please try again later.',()=>load());}
   }
-  function quiz(questions){
-    $('questions').replaceChildren(...questions.map(([prompt,...options],i)=>{
-      const f=document.createElement('fieldset'),legend=document.createElement('legend'),group=document.createElement('div');
+  function quiz({questions,followUps}){
+    const fields=questions.map(()=>document.createElement('fieldset'));
+    function renderQuestion(i,[prompt,...options]){
+      const f=fields[i],legend=document.createElement('legend'),group=document.createElement('div');
       group.className='options';
       legend.textContent=(i+1)+'. '+prompt;
-      f.append(legend,group);
+      f.replaceChildren(legend,group);
       for(const option of options){
         const l=document.createElement('label'),input=document.createElement('input');
         input.type='radio';input.name='q'+i;input.value=option;input.required=true;
+        if(i===0)input.onchange=()=>{
+          if(input.checked)renderQuestion(1,followUps[option]);
+        };
         l.className='choice';l.append(input,option);group.append(l);
       }
-      return f;
-    }));
+    }
+    questions.forEach((q,i)=>renderQuestion(i,i===1?['Choose your goal above to see the next question.']:q));
+    $('questions').replaceChildren(...fields);
   }
-  $('go').onclick=()=>{if(slot)open(slot)?show(1):load(closed);};
-  $('change').onclick=$('edit').onclick=()=>load();
-  $('back').onclick=()=>show(1);
+  function showPart(second){
+    secondPart=second;
+    Array.from($('questions').children).forEach((field,i)=>{
+      field.hidden=second?i<5:i>=5;
+      // Keep the first five enabled on the second screen for FormData.
+      field.disabled=!second&&i>=5;
+    });
+    $('quiz-progress').textContent=second?'Questions 6–10 of 10':'Questions 1–5 of 10';
+    $('goals').querySelector('h2').textContent=second?'Plan your week':'Your starting point';
+    $('quiz-note').textContent=second?'Choose what fits a busy week and what you want to solve first on the call.':
+      'Choose one answer per question. Your coach will use these answers to prepare for your call.';
+    $('change').textContent=second?'← Back':'← Time';
+    $('quiz-next').textContent=second?'Review booking →':'Continue →';
+    show(1);
+  }
+  $('go').onclick=()=>{if(slot)open(slot)?showPart(false):load(closed);};
+  $('change').onclick=()=>secondPart?showPart(false):load();
+  $('edit').onclick=()=>load();
+  $('back').onclick=()=>showPart(true);
   function lock(value){
     busy=value;
     for(const k of ['back','edit','email','consent'])$(k).disabled=value;
@@ -160,6 +183,15 @@
   $('quiz').onsubmit=e=>{
     e.preventDefault();
     if(!slot||!open(slot))return load(closed);
+    const values=[...new FormData($('quiz')).values()];
+    if(values.length!==(secondPart?10:5))return tell('Please answer each question to continue.');
+    if(!secondPart)return showPart(true);
+    $('answer-list').replaceChildren(...values.flatMap((value,i)=>{
+      const prompt=document.createElement('dt'),answer=document.createElement('dd');
+      prompt.textContent=(i===1?info.followUps[values[0]]:info.questions[i])[0];
+      answer.textContent=value;
+      return [prompt,answer];
+    }));
     show(2);$('chosen').textContent=label(slot);
     $('deadline').textContent='Confirm payment before '+label(slot-notice)+'.';
     ready();

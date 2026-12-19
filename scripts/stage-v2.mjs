@@ -43,7 +43,7 @@ assert(existsSync(cli),'Use a separate worktree next to your existing Tools fold
 assert.equal(git('status','--porcelain','--untracked-files=normal'),'','Use a clean staging worktree.');
 const commit=git('rev-parse','HEAD');
 const branch=git('branch','--show-current');
-assert(['staging/lean-is-law-v2','coaching/strict-24h-notice'].includes(branch),'Use the combined staging branch or its booking deadline update.');
+assert(['staging/lean-is-law-v2','coaching/ten-question-intake'].includes(branch),'Use the combined staging branch or its ten-question coaching update.');
 assert.equal(commit,git('rev-parse','origin/'+branch),'The test copy must match the fetched branch.');
 await status();
 const tmp=mkdtempSync(join(tmpdir(),'lean-v2-test-'));
@@ -60,6 +60,8 @@ try{
     const data=await(await get(api+'/api/coaching/slots',{Origin:site})).json();
     assert.equal(data.mode,'test');
     assert.equal(data.noticeMs,86400000);
+    assert.equal(data.questions.length,10);
+    assert(data.questions[0].slice(1).every(goal=>data.followUps[goal]?.length>1));
     assert(Number.isSafeInteger(data.serverNow)&&data.slots.every(t=>t>data.serverNow+86400000));
   });
   console.log('Publishing the staging website only.');
@@ -71,10 +73,11 @@ try{
     assert(js.includes(V2.version));
     const booking=await(await get(site+'/coaching')).text();
     assert(booking.includes('Booking closes exactly 24 hours')&&booking.includes('id="deadline"'));
+    assert(booking.includes('id="quiz-progress"')&&booking.includes('Review your 10 answers'));
     const client=await(await get(site+'/coaching.js')).text();
-    assert(client.includes('refreshTimes')&&client.includes('booking_closed'));
+    assert(client.includes('refreshTimes')&&client.includes('booking_closed')&&client.includes('followUps'));
     const home=await(await get(site+'/')).text();
     assert(home.includes('class="link-button" href="coaching.html"'));
   });
-  console.log('TEST READY. The 24-hour cutoff is active. No purchase was made. Open '+site+'/coaching');
+  console.log('TEST READY. 10 coaching questions and the 24-hour cutoff are active. No purchase was made. Open '+site+'/coaching');
 }finally{rmSync(tmp,{recursive:true,force:true});}
