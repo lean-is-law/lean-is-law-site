@@ -8,9 +8,9 @@ In PowerShell, run these lines one at a time. Stop on any error. The existing ch
 
 ```powershell
 Set-Location 'E:\Lean Is Law\checkout-work'
-git -c safe.directory='E:/Lean Is Law/checkout-work' fetch origin coaching/meet-delivery-fix
-git -c safe.directory='E:/Lean Is Law/checkout-work' worktree add --detach '..\coaching-work' FETCH_HEAD
-Set-Location '..\coaching-work'
+git -c safe.directory='E:/Lean Is Law/checkout-work' fetch origin coaching/release-ten-with-current-pdf
+git -c safe.directory='E:/Lean Is Law/checkout-work' worktree add --detach '..\coaching-release' FETCH_HEAD
+Set-Location '..\coaching-release'
 $node = '..\Tools\node.exe'
 $wrangler = '..\Tools\cloudflare\node_modules\wrangler\bin\wrangler.js'
 & $node --test 'backend/tests/*.test.mjs' 'backend/live/tests/*.test.mjs' 'tests/*.test.js'
@@ -34,7 +34,7 @@ Open [Google Apps Script](https://script.google.com/home) under the account that
 
 ## 3. Test the new site
 
-These commands add new booking tables to the test database and publish just the two test services. Run each in the same PowerShell window from the coaching-work folder. Check each target before continuing.
+These commands add new booking tables to the test database and publish just the two test services. Run each in the same PowerShell window from the coaching-release folder. Check each target before continuing.
 
 ```powershell
 $testConfig = 'backend/live/wrangler.payments-test.jsonc'
@@ -44,8 +44,8 @@ $testConfig = 'backend/live/wrangler.payments-test.jsonc'
 ```
 
 - Open the [staging homepage](https://leanislaw-staging.therealaarkay.workers.dev/) on desktop and phone. Confirm there is no sample menu. Use **Get My Personalised Plan** and verify that the page shows test mode.
-- Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. A closed checkout releases the hold after 12 minutes.
-- After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes the five answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
+- Choose an hour and answer all ten questions. Change the goal and check that question two changes with it. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. The hold lasts up to 12 minutes and ends no later than the 24-hour cutoff.
+- After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes all ten answers grouped into five lines. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
 - Check ₹99 test purchase, PDF email, recovery and full-refund blocking still work. Review the published staging terms, privacy, prices and cancellation wording. Resolve any delivery or policy concerns before enabling bookings.
 
 ### When a confirmed booking has no email
@@ -63,10 +63,12 @@ Matching state and notified values mean Google acknowledged the request. A pendi
 
 ## 4. Publish only after testing
 
-Keep a current backup. The first command adds the booking tables to the live database. The second verifies the current live checkout and staged changes and asks for owner confirmations. Complete this during a quiet period. Both checkouts pause temporarily during the update. Keep PowerShell open and verify the targets are leanislaw-payments-live and leanislaw.
+This release keeps the existing 1.1.0 PDF. If the combined test site is already running the tested coaching form, leave that site in place. The first command checks both sites, live settings and the existing database structure. Type PREPARE to save a private SQL backup under %LOCALAPPDATA%\LeanIsLaw\Production-backups and add empty booking tables. Press Enter to cancel. The first command never publishes or pauses sales. Keep this backup private because it may contain customer data. Proceed only after storage is verified.
+
+The second command verifies the current live checkout and staged changes and asks for owner confirmations. Complete this during a quiet period. Both checkouts pause temporarily during the update. Keep PowerShell open and verify the targets are leanislaw-payments-live and leanislaw.
 
 ```powershell
-& $node $wrangler d1 execute leanislaw-orders-live --remote --config backend/live/wrangler.production.jsonc --file backend/live/schema/0004_coaching.sql
+& $node '.\scripts\owner-launch.mjs' --prepare-coaching
 & $node '.\scripts\owner-launch.mjs' --upgrade
 ```
 
@@ -74,7 +76,7 @@ Only type **OPEN BOTH** when ready to accept real orders for both products. Veri
 
 ## Day-to-day operation
 
-- Start times are 6, 7, 10 and 11 am and 3, 4, 7 and 8 pm IST every day. The booking service shows today and the next 13 dates with at least one hour's notice. It checks website bookings and blocked hours. Unrelated Google Calendar events do not remove slots. Reserve these hours for coaching or block conflicts before accepting orders.
+- Start times are 6, 7, 10 and 11 am and 3, 4, 7 and 8 pm IST every day. The booking service offers the next 14 dates starting tomorrow. Each slot closes exactly 24 hours before it starts. A payment first verified at or after the cutoff needs review for rescheduling or a refund. It checks website bookings and blocked hours. Unrelated Google Calendar events do not remove slots. Reserve these hours for coaching or block conflicts before accepting orders.
 - To block a single unbooked start in the Cloudflare D1 console, substitute the desired local date and time in the example. Use the correct test or live database. Existing bookings must be handled directly with the customer. Removing a calendar event alone does not cancel a booking.
 
   ```sql

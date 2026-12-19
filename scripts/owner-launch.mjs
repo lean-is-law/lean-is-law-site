@@ -8,9 +8,12 @@ import {execFileSync,spawnSync} from 'node:child_process';
 import {createInterface} from 'node:readline/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {launchCheck} from './launch-check.mjs';
+import {prepareBookings,databaseTools} from './coaching-db.mjs';
+import {questions,followUps,times} from '../backend/live/coaching.mjs';
+import {isDeepStrictEqual} from 'node:util';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='dc33f1fc663bff00db34333888e5bb5bb1e57fb5';
+const reviewed='90eb78ea1612c3d16e7c46f61fe9eb75e0b184e2';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';
@@ -132,7 +135,16 @@ async function status(phase){
 }
 const staging=site.replace('leanislaw.','leanislaw-staging.');
 const updated=['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html',
-  'index.html','coaching.html','coaching.js','coaching.css','app.js?v=coaching','visual-controls.js','site.js'];
+  'index.html','coaching.html','coaching.js?v=10','coaching.css?v=10','app.js?v=coaching','visual-controls.js',
+  'site.js','content/site.json','payment-site.js'];
+export function validBooking(data,mode){
+  if(data?.mode!==mode||data.amount!==49900||data.currency!=='INR'||data.duration!==60||
+    data.noticeMs!==86400000||!Number.isSafeInteger(data.serverNow)||!data.siteKey||
+    !Array.isArray(data.slots)||data.questions?.length!==10||
+    !isDeepStrictEqual(data.questions,questions)||!isDeepStrictEqual(data.followUps,followUps))return false;
+  const allowed=new Set(times(data.serverNow));
+  return data.slots.every(t=>allowed.has(t)&&t>data.serverNow+data.noticeMs);
+}
 async function checkCoaching(test){
   const origin=test?staging:site,mode=test?'test':'live';
   const host=api.replace('payments-live','payments-'+mode);
@@ -140,8 +152,7 @@ async function checkCoaching(test){
   requireOK(response.ok&&response.headers.get('access-control-allow-origin')===origin,
     'Booking service unavailable. Check the '+mode+' coaching tables and settings.');
   const data=await response.json();
-  requireOK(data.mode===mode&&data.amount===49900&&data.currency==='INR'&&data.duration===60&&
-    Array.isArray(data.slots)&&data.questions?.length===5&&data.siteKey,'Unexpected coaching response.');
+  requireOK(validBooking(data,mode),'Check the '+mode+' booking price, ten questions and 24-hour cutoff.');
   const page=await read(origin+'/coaching',{method:'HEAD'});
   const policy=page.headers.get('content-security-policy')||'';
   requireOK(page.ok&&policy.includes(host)&&policy.includes('https://checkout.razorpay.com')&&
@@ -213,11 +224,12 @@ async function ask(question){
   finally{input.close();}
 }
 async function main(action){
-  requireOK(['--check','--open','--upgrade','--pause'].includes(action),'Choose --check, --open, --upgrade or --pause.');
+  requireOK(['--check','--open','--upgrade','--pause','--prepare-coaching'].includes(action),'Choose --check, --prepare-coaching, --open, --upgrade or --pause.');
   requireOK(action==='--check'||(process.stdin.isTTY&&process.stdout.isTTY),'Run this in an interactive PowerShell window.');
   requireOK(fs.existsSync(cli),'The local Cloudflare CLI was not found.');
   const source=snapshot(action!=='--pause');
-  const upgrade=action==='--upgrade';
+  const prepare=action==='--prepare-coaching';
+  const upgrade=action==='--upgrade'||prepare;
   const io={source,ask,deploy,log:console.log,
     async preflight(){
       console.log('Checking the current checkout and staged coaching release. No order will be created.');
@@ -235,7 +247,8 @@ async function main(action){
         requireOK(['RAZORPAY_KEY_ID','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','ADMIN_TOKEN',
           'ORDER_RATE_LIMIT_SALT','TURNSTILE_SECRET','EMAIL_BRIDGE_SECRET','EMAIL_WEBAPP_URL'].every(k=>names.includes(k)),
           'Missing a live setting. No changes made.');
-        console.log('Only confirm statements you have verified. Press Enter to stop at any question.');
+        console.log(await prepareBookings({source,ask,prepare,...databaseTools(root,cli)}));
+        if(!prepare)console.log('Only confirm statements you have verified. Press Enter to stop at any question.');
       }
     },
     remember(answers){
@@ -253,7 +266,7 @@ async function main(action){
       if(phase==='open')await retry(()=>checkCoaching(false),3);
     }
   };
-  if(action==='--check')return io.preflight();
+  if(action==='--check'||prepare)return io.preflight();
   if(action==='--pause'){
     requireOK(fs.existsSync(record),'No approval record for this release on this computer. Check the launch guide.');
     const previous=JSON.parse(fs.readFileSync(record,'utf8'));
