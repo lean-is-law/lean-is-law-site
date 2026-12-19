@@ -15,6 +15,19 @@ test('public pages retire sample links, retain PDF access and point to the booki
   for(const page of ['terms','privacy','pricing','refund-policy'])assert.match(file(page+'.html'),/coaching/i);
 });
 
+test('former sample entry points open booking directly while the main plan button still buys the PDF',()=>{
+  const home=file('index.html'),checkout=file('live-checkout.html');
+  const nav=home.match(/<nav class="main-nav"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.match(home,/aria-controls="main-nav"/);
+  assert.match(nav,/href="coaching.html">1-on-1 coaching<\/a><a class="button small" href="live-checkout.html"/);
+  assert.match(home,/class="hero-actions"><a class="button" href="live-checkout.html">Get the ₹99 PDF<\/a><a class="link-button" href="coaching.html">1-on-1 coaching · ₹499/);
+  assert.match(home,/class="floating-profile" href="coaching.html"/);
+  assert.match(home,/<footer[^>]*>[\s\S]*href="coaching.html"/);
+  assert.match(checkout,/class="header-right".*href="coaching.html">1-on-1 coaching/);
+  assert.match(checkout,/class="intake-footer".*href="coaching.html"/);
+  assert.match(file('visual-controls.js'),/coaching:'coaching.html'/);
+});
+
 test('booking form runs from date through five required questions to verified success with no second charge',async()=>{
   const elements={},make=()=>({children:[],focus(){},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];},
     append(...kids){this.children.push(...kids);},replaceChildren(...kids){this.children=kids;},
