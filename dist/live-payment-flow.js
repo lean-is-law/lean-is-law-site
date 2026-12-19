@@ -74,6 +74,10 @@
   }
   function potentialCandidate(answers){
     try{
+      if(answers?.version&&answers.version===window.LeanPlanV2?.version){
+        const model=window.LeanPlanV2.build(answers);
+        return window.LeanPlanV2.eligible(model)&&(cfg.mode==='test'||model.details.suitableForSale===true);
+      }
       const model=window.LeanPlanDetails.enrich(
         window.LeanPlanPersonalizer.build(answers));
       const p=model.profile||{};
@@ -137,7 +141,7 @@
     panel.hidden=false;
     const summary=q(panel,'[data-pay-summary]');
     if(summary)summary.textContent=
-      'Your saved purchase contains '+(model.workout?.schedule||[]).length+
+      'Your saved purchase contains '+(model.rulesVersion&&model.rulesVersion===window.LeanPlanV2?.version?model.workout.plannedDays:(model.workout?.schedule||[]).length)+
       ' activity days and '+(model.food?.days||[]).length+
       ' days of meal ideas.';
     displayCode(current,false);
@@ -240,15 +244,19 @@
       token:null,plan:null,widgetId:null,busy:false,email:null,receipt:null,confirming:false};
     session=current;
     const eligible=potentialCandidate(current.answers);
+    const schema=answers.version&&answers.version===window.LeanV2Schema?.version?window.LeanV2Schema:null;
+    const goal=schema?schema.labels('goals',answers.goals):answers.goal;
+    const setup=schema?schema.label('equipment',answers.equipment):answers.equipment;
+    const diet=schema?schema.labels('foods',answers.foods):answers.diet;
     target.innerHTML='<div class="v1-layout">'+
       '<div class="v1-hero"><p class="v1-kicker">LEAN IS LAW / SECURE PAYMENT</p>'+
       '<h2 tabindex="-1" data-outline-heading>Your plan, after one verified purchase.</h2>'+
       '<p>₹99 once for one workout and meal plan PDF. No subscription. Check your answers now. A different plan requires a new purchase.</p></div>'+
       '<section class="v1-part"><h3>Your checkout details</h3>'+
-      '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(answers.goal)+'</span>'+
-      '<span><strong>Equipment:</strong> '+safe(answers.equipment)+'</span>'+
+      '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(goal)+'</span>'+
+      '<span><strong>Equipment:</strong> '+safe(setup)+'</span>'+
       '<span><strong>Days:</strong> '+safe(answers.days)+'</span>'+
-      '<span><strong>Diet:</strong> '+safe(answers.diet)+'</span></div>'+
+      '<span><strong>Diet:</strong> '+safe(diet)+'</span></div>'+
       (eligible?'<p>₹99 is your final total. We prepare your plan before payment and release it after payment verification. Meal ideas do not include calorie targets or portion sizes.</p>'+
       '<p>No change-of-mind refunds after correct delivery. You can still report a missing, late or faulty plan or a duplicate charge. Your legal rights remain protected.</p>'+
       '<label for="lean-checkout-email" style="display:block;margin:20px 0 8px;font-weight:700">Email for your PDF and support</label>'+

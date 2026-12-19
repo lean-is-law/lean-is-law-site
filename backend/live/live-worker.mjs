@@ -7,6 +7,7 @@
  */
 import Personalizer from '../../dist/personalization-v1.js';
 import Details from '../../dist/plan-details.js';
+import V2 from '../../dist/plan-v2.js';
 import {validCustomerEmail,mailGates,mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
 import {
   AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
@@ -80,7 +81,10 @@ async function orderStorageReady(db){
 function webhookReady(e){
   return deploymentMatches(e)&&e.DB&&keyMatches(e)&&e.RAZORPAY_KEY_SECRET&&e.RAZORPAY_WEBHOOK_SECRET;
 }
+const activeV2=env=>isTest(env)?env.V2_TEST_ENABLED==='true':env.APPROVED_RULES_VERSION===V2.version;
 function validApprovedModel(model,env){
+  if(model?.rulesVersion===V2.version)return activeV2(env)&&V2.eligible(model)&&(isTest(env)||(V2.PROFESSIONALLY_REVIEWED&&model.details?.suitableForSale===true&&env.APPROVED_RULES_VERSION===V2.version));
+  if(activeV2(env))return false;
   const p=model?.profile;
   return Boolean(p &&
     model.status==='draft' &&
@@ -94,11 +98,18 @@ function validApprovedModel(model,env){
 }
 function approvedModel(answers){
   if(!answers || Array.isArray(answers) || typeof answers!=='object')return null;
+  if(answers.version===V2.version)return V2.build(answers);
+  if(answers.version!=null)return null;
   return Details.enrich(Personalizer.build(answers));
 }
 function savedModel(model,env,orderId){
   if(!validApprovedModel(model,env))throw Error('Unapproved model');
   const {profile:p}=model;
+  if(model.rulesVersion===V2.version)return {
+    status:'draft',...(isTest(env)?{testOrder:orderId}:{}),rulesVersion:model.rulesVersion,
+    profile:{age:p.age,limitations:p.limitations,allergyStatus:p.allergyStatus},
+    profileSummary:model.profileSummary,workout:model.workout,food:model.food,habit:model.habit,details:model.details,reviewReasons:[]
+  };
   return {
     status:'draft',
     ...(isTest(env)?{testOrder:orderId}:{}),
@@ -408,7 +419,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       // inviting buyers into checkout. A fictional profile stays in memory.
       if(!isTest(env)&&checks.APPROVED_RULES_VERSION){
         try{
-          const sample=build({age:30,limitations:'none',height:170,weight:70,goal:'muscle',
+          const sample=build(activeV2(env)?{...V2.sample('home'),confirmed:true}:{age:30,limitations:'none',height:170,weight:70,goal:'muscle',
             experience:'some',days:3,minutes:30,equipment:'dumbbells',equipmentOther:'',
             activity:'mixed',diet:'vegetarian',allergyStatus:'none',allergies:'',avoid:'',
             prep:'20',budget:250,obstacle:'consistency'});
@@ -418,7 +429,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
       checks.DB_SCHEMA=await orderStorageReady(env.DB);
       const missingGates=Object.keys(checks).filter(name=>!checks[name]);
       return respond({ok:true,mode:mode(env),checkoutReady:missingGates.length===0,gates:checks,missingGates,
-        activeProduct:PRODUCT_CODE,amountPaise:AMOUNT_PAISE,currency:CURRENCY,
+        activeProduct:PRODUCT_CODE,activeRulesVersion:activeV2(env)?V2.version:(isTest(env)?null:env.APPROVED_RULES_VERSION),amountPaise:AMOUNT_PAISE,currency:CURRENCY,
         turnstileSiteKey:missingGates.length===0?env.TURNSTILE_SITE_KEY:null},200,sameOrigin?allowedOrigin:null);
     }
     if(!path.startsWith('/api/'))
@@ -527,7 +538,15 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const input=await jsonBody(request);
         if(!input)return no(400,'invalid_request');
         const model=build(input.answers);
-        if(!validApprovedModel(model,env))return no(422,'profile_needs_review');
+        if(!model?.profile)return no(422,'profile_needs_review');
+        if(access.order.pending_plan_json){
+          // The paid order's original immutable snapshot, not a regenerated model,
+          // is authoritative. A rule-version switch cannot replace its content.
+          const frozen=JSON.parse(access.order.pending_plan_json);
+          if(frozen.rulesVersion!==model.rulesVersion||frozen.status!=='draft'||
+             (isTest(env)?frozen.testOrder!==access.order.order_id:frozen.details?.suitableForSale!==true||frozen.testOrder))
+            return no(422,'profile_needs_review');
+        }else if(!validApprovedModel(model,env))return no(422,'profile_needs_review');
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
         if(digest!==access.order.profile_digest)return no(409,'answers_changed');
         // Pre-migration purchases have a digest but no checkout snapshot.
