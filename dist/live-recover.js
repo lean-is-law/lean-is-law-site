@@ -44,7 +44,7 @@ $('restore').addEventListener('submit',async e=>{
     if(!Array.isArray(data.plan?.workout?.schedule)||!data.plan?.food)throw Error('Incomplete result');
     saved=data.plan;$('code').value='';
     $('summary').textContent=
-      'This purchase contains '+saved.workout.schedule.length+
+      'This purchase contains '+(saved.rulesVersion==='lean-v2-2026-12-draft'?saved.workout.plannedDays:saved.workout.schedule.length)+
       ' planned activity days. Your PDF is ready to re-download.';
     $('result').hidden=false;say('Saved plan found. No new payment was charged.');
   }catch{if(lookupVersion===version)say('Could not connect to the payment service. Please try again later.');}
