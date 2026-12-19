@@ -22,8 +22,8 @@ assert.equal(config.vars.PUBLIC_ORIGIN,site);
 assert.equal(config.vars.EXPECTED_WORKER_HOSTNAME,new URL(api).hostname);
 assert.deepEqual([assets,config].map(c=>c.d1_databases.map(x=>x.database_name)),[['leanislaw-orders-test'],['leanislaw-orders-paytest']]);
 assert.equal(config.d1_databases[0].binding,'PAYTEST_DB');
-const get=async url=>{
-  const r=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+const get=async (url,headers={})=>{
+  const r=await fetch(url,{headers,cache:'no-store',signal:AbortSignal.timeout(20000)});
   assert(r.ok&&new URL(r.url).origin===new URL(url).origin,'Could not read '+url);
   return r;
 };
@@ -42,7 +42,9 @@ const git=(...args)=>shell('git',['-c','safe.directory='+resolve(dir).replaceAll
 assert(existsSync(cli),'Use a separate worktree next to your existing Tools folder.');
 assert.equal(git('status','--porcelain','--untracked-files=normal'),'','Use a clean staging worktree.');
 const commit=git('rev-parse','HEAD');
-assert.equal(commit,git('rev-parse','origin/staging/lean-is-law-v2'),'Use the current staging/lean-is-law-v2 commit.');
+const branch=git('branch','--show-current');
+assert(['staging/lean-is-law-v2','coaching/strict-24h-notice'].includes(branch),'Use the combined staging branch or its booking deadline update.');
+assert.equal(commit,git('rev-parse','origin/'+branch),'The test copy must match the fetched branch.');
 await status();
 const tmp=mkdtempSync(join(tmpdir(),'lean-v2-test-'));
 try{
@@ -51,15 +53,28 @@ try{
   shell('tar',['-xf',zip,'-C',tmp]);
   const run=(...args)=>shell(process.execPath,args,{cwd:tmp});
   run('--test','backend/tests/*.test.mjs','backend/live/tests/*.test.mjs','tests/*.test.js');
-  console.log('Publishing staging site only, followed by the Razorpay test worker.');
+  console.log('Updating the test checkout and checking the 24-hour deadline.');
+  run(cli,'deploy','--config',service,'--var','V2_TEST_ENABLED:true');
+  await verify(async()=>{
+    assert.equal((await status()).activeRulesVersion,V2.version);
+    const data=await(await get(api+'/api/coaching/slots',{Origin:site})).json();
+    assert.equal(data.mode,'test');
+    assert.equal(data.noticeMs,86400000);
+    assert(Number.isSafeInteger(data.serverNow)&&data.slots.every(t=>t>data.serverNow+86400000));
+  });
+  console.log('Publishing the staging website only.');
   run(cli,'deploy','--config',web);
   await verify(async()=>{
     const page=await(await get(site+'/live-checkout')).text();
     assert(page.includes('plan-v2.css')&&page.includes('coaching.html'));
     const js=await(await get(site+'/plan-v2-schema.js')).text();
     assert(js.includes(V2.version));
+    const booking=await(await get(site+'/coaching')).text();
+    assert(booking.includes('Booking closes exactly 24 hours')&&booking.includes('id="deadline"'));
+    const client=await(await get(site+'/coaching.js')).text();
+    assert(client.includes('refreshTimes')&&client.includes('booking_closed'));
+    const home=await(await get(site+'/')).text();
+    assert(home.includes('class="link-button" href="coaching.html"'));
   });
-  run(cli,'deploy','--config',service,'--var','V2_TEST_ENABLED:true');
-  await verify(async()=>assert.equal((await status()).activeRulesVersion,V2.version));
-  console.log('Test service ready. No purchase was made. Open '+site+'/live-checkout');
+  console.log('TEST READY. The 24-hour cutoff is active. No purchase was made. Open '+site+'/coaching');
 }finally{rmSync(tmp,{recursive:true,force:true});}
