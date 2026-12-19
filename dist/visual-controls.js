@@ -44,7 +44,7 @@
       const section = sections[name];
       if (section && design[key] === false) section.hidden = true;
     }
-    const navTargets = {coaching:'#coaching', benefits:'#the-plan', steps:'#how-it-works', faq:'#questions'};
+    const navTargets = {coaching:'coaching.html', benefits:'#the-plan', steps:'#how-it-works', faq:'#questions'};
     for (const [name, href] of Object.entries(navTargets)) {
       if (design[visibleKeys[name]] === false) {
         document.querySelectorAll('.main-nav a[href="' + href + '"]').forEach(link => { link.hidden = true; });
