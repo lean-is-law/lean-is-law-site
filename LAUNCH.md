@@ -2,6 +2,16 @@
 
 Use this section if the ₹99 checkout is already open. The booking change is separate from the current public website until you publish it. Avoid merging to an auto-deploying main branch or running a plain production deploy. The repository's default flags close checkout.
 
+## Combined V2 test checkout with 24-hour notice
+
+For this test update, use the clean `coaching/strict-24h-notice` checkout in `v2-coaching-test` next to Tools. The previous booking tables must already be present. Run the following command instead of the older setup steps below.
+
+```powershell
+& 'E:\Lean Is Law\Tools\node.exe' 'E:\Lean Is Law\v2-coaching-test\scripts\stage-v2.mjs'
+```
+
+Wait for **TEST READY**. The script checks that every offered session is more than 24 hours away. It keeps V2 enabled on the test checkout. Do not use the older owner launch script to publish V2 to production.
+
 ## 1. Get a separate copy on your Windows computer
 
 In PowerShell, run these lines one at a time. Stop on any error. The existing checkout folder stays on its current branch.
@@ -44,7 +54,7 @@ $testConfig = 'backend/live/wrangler.payments-test.jsonc'
 ```
 
 - Open the [staging homepage](https://leanislaw-staging.therealaarkay.workers.dev/) on desktop and phone. Confirm there is no sample menu. Use **Get My Personalised Plan** and verify that the page shows test mode.
-- Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. A closed checkout releases the hold after 12 minutes.
+- Choose an hour and answer all five questions. Use the existing test inbox and Razorpay test mode only. Verify the amount is ₹499. Check a second tab cannot take an hour while payment is pending. An unpaid hold expires after 12 minutes or at the 24-hour booking deadline, whichever comes first.
 - After a successful test, close the tab. Check the organiser calendar shows one 60-minute event, the customer email has a working Meet link, and only the separate coach email includes the five answers. Both test emails go to the test inbox. Verify a booked time disappears. A full test refund should cancel the event and free a future time.
 - Check ₹99 test purchase, PDF email, recovery and full-refund blocking still work. Review the published staging terms, privacy, prices and cancellation wording. Resolve any delivery or policy concerns before enabling bookings.
 
@@ -74,7 +84,7 @@ Only type **OPEN BOTH** when ready to accept real orders for both products. Veri
 
 ## Day-to-day operation
 
-- Start times are 6, 7, 10 and 11 am and 3, 4, 7 and 8 pm IST every day. The booking service shows today and the next 13 dates with at least one hour's notice. It checks website bookings and blocked hours. Unrelated Google Calendar events do not remove slots. Reserve these hours for coaching or block conflicts before accepting orders.
+- Start times are 6, 7, 10 and 11 am and 3, 4, 7 and 8 pm IST every day. The booking service shows the next 14 India calendar dates starting tomorrow. Booking closes exactly 24 hours before each start. A hold cannot extend that deadline. Payments first verified at or after the deadline go to review for rescheduling or a refund. Existing confirmations remain valid. It checks website bookings and blocked hours. Unrelated Google Calendar events do not remove slots. Reserve these hours for coaching or block conflicts before accepting orders.
 - To block a single unbooked start in the Cloudflare D1 console, substitute the desired local date and time in the example. Use the correct test or live database. Existing bookings must be handled directly with the customer. Removing a calendar event alone does not cancel a booking.
 
   ```sql

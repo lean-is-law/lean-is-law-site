@@ -28,19 +28,22 @@ test('former sample entry points open booking directly while the main plan butto
   assert.match(file('visual-controls.js'),/coaching:'coaching.html'/);
 });
 
-test('booking form runs from date through five required questions to verified success with no second charge',async()=>{
+async function bookingPage(){
   const elements={},make=()=>({children:[],focus(){},setAttribute(k,v){this[k]=v;},removeAttribute(k){delete this[k];},
     append(...kids){this.children.push(...kids);},replaceChildren(...kids){this.children=kids;},
     querySelector(){return this.heading??=make();}});
   for(const [,id] of file('coaching.html').matchAll(/ id="([^"]+)"/g))elements[id]=make();
   const slots=times(Date.parse('2026-12-18T00:00:00+05:30'));
-  const state={orders:0,verified:false},answers=questions.map(q=>q[1]);
+  const state={orders:0,verified:false,now:slots[0]-86400000-300000},answers=questions.map(q=>q[1]);
+  // Device clock is two hours ahead. The booking clock must follow the server.
+  const deviceTime=()=>state.now+7200000;
   const mock=async(url,options)=>{
-    if(url.endsWith('/slots'))return Response.json({mode:'test',slots,questions,siteKey:'mock',amount:49900,duration:60,currency:'INR'});
+    if(url.endsWith('/slots'))return Response.json({mode:'test',serverNow:state.now,slots,questions,siteKey:'mock',amount:49900,duration:60,currency:'INR'});
     const body=JSON.parse(options.body);
     if(url.endsWith('/orders')){
       state.orders++;state.request=body;
-      return Response.json({slot:body.slot,order_id:'order_fixture',amount:49900,currency:'INR',razorpay_key_id:'rzp_test_fixture'});
+      return Response.json({slot:body.slot,serverNow:state.now,expires:Math.min(state.now+720000,body.slot-86400000),
+        order_id:'order_fixture',amount:49900,currency:'INR',razorpay_key_id:'rzp_test_fixture'});
     }
     if(url.endsWith('/verify'))return Response.json({state:state.verified?'confirmed':'pending',slot:slots[2],delivered:state.delivered});
     throw Error('unexpected request');
@@ -49,9 +52,46 @@ test('booking form runs from date through five required questions to verified su
     turnstile:{render:(_,o)=>o.callback('verified-token')},
     Razorpay:class{constructor(options){state.checkout=options;}open(){}}};
   vm.runInNewContext(file('coaching.js'),{window,fetch:mock,AbortSignal,FormData:class{values(){return answers;}},
-    document:{getElementById:id=>elements[id],createElement:make,querySelectorAll:()=>[make(),make(),make()]}});
+    Date:{now:deviceTime},setTimeout:(fn,delay)=>{state.timer=fn;state.delay=delay;},clearTimeout:()=>{state.timer=null;},
+    document:{addEventListener:(event,fn)=>{state[event]=fn;},getElementById:id=>elements[id],createElement:make,querySelectorAll:()=>[make(),make(),make()]}});
   const e=elements,submit={preventDefault(){}};
   await new Promise(resolve=>setImmediate(resolve));
+  return {e,submit,state,slots,answers};
+}
+test('open tabs lose closed slots and return from a stale review without creating an order',async()=>{
+  for(const trigger of ['timer','visibilitychange','submit']){
+    const {state,e,submit}=await bookingPage();
+    assert.equal(state.delay,300000);
+    const first=e.times.children[0];
+    first.onclick({currentTarget:first});
+    e.go.onclick();e.quiz.onsubmit(submit);
+    assert.match(e.deadline.textContent,/6:00 AM IST/);
+    state.now+=300000;
+    if(trigger==='submit')await e.checkout.onsubmit(submit);
+    else state[trigger]();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(state.orders,0);
+    assert.equal(e.when.hidden,false);
+    assert.equal(e.times.children.length,7);
+    assert.match(e.status.textContent,/closed/);
+    assert(e.go.disabled);
+  }
+});
+test('the picker removes a closed hour but preserves another selection and shortens checkout at the deadline',async()=>{
+  const {state,e,submit}=await bookingPage();
+  const second=e.times.children[1];
+  second.onclick({currentTarget:second});
+  state.now+=300000;state.timer();
+  assert.equal(e.times.children.length,7);
+  assert.equal(e.times.children[0]['aria-pressed'],true);
+  state.now+=55*60000;
+  e.go.onclick();e.quiz.onsubmit(submit);
+  e.email.value='buyer@example.com';e.consent.checked=true;
+  await e.checkout.onsubmit(submit);
+  assert.equal(state.checkout.timeout,300);
+});
+test('booking form runs from date through five required questions to verified success with no second charge',async()=>{
+  const {e,submit,state,slots,answers}=await bookingPage();
   assert.equal(e.dates.children.length,7);
   assert.equal(e.times.children.length,8);
   assert(e.go.disabled);
@@ -66,6 +106,7 @@ test('booking form runs from date through five required questions to verified su
   await e.checkout.onsubmit(submit);
   assert.deepEqual(state.request.answers,answers);
   assert.equal(state.checkout.amount,49900);
+  assert.equal(state.checkout.timeout,600);
   assert.equal(state.request.slot,slots[2]);
   state.checkout.handler({razorpay_order_id:'order_fixture'});
   await new Promise(resolve=>setImmediate(resolve));
