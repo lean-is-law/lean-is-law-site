@@ -6,9 +6,9 @@
   <title>Book a private coaching session | Lean is Law</title>
   <link rel="icon" href="/assets/brand-mark.svg">
   <link rel="stylesheet" href="/site.css">
-  <link rel="stylesheet" href="/coaching.css">
+  <link rel="stylesheet" href="/coaching.css?v=10">
   <script src="/payment-site.js" defer></script>
-  <script src="/coaching.js" defer></script>
+  <script src="/coaching.js?v=10" defer></script>
 </head>
 <body class="booking">
 <header class="main-header">
@@ -27,27 +27,30 @@
     <ol class="steps" aria-label="Booking progress"><li aria-current="step">01 &nbsp;Time</li><li>02 &nbsp;Goals</li><li>03 &nbsp;Confirm</li></ol>
     <section id="when">
       <h2 tabindex="-1">Pick your hour</h2>
-      <p>All times are in India Standard Time (IST).</p>
+      <p>All times are in India Standard Time (IST). Booking closes exactly 24 hours before each session.</p>
       <div id="picker" hidden>
         <div class="calendar-row"><strong id="month"></strong><div><button id="prev" aria-label="Previous dates">←</button><button id="next" aria-label="Next dates">→</button></div></div>
         <div id="dates" aria-label="Available dates" role="group"></div>
         <h3>Available times</h3>
         <div id="times" aria-label="Session start times" role="group"></div>
         <button class="button advance" id="go" disabled>Continue to goals <span>→</span></button>
-        <small>Choose a start time. Payment confirms your booking.</small>
+        <small>Payment must be confirmed more than 24 hours before the session starts.</small>
       </div>
     </section>
     <section id="goals" hidden>
-      <h2 tabindex="-1">Tell us about your routine</h2>
-      <p>Pick one answer per question to help your coach prepare.</p>
+      <div class="quiz-progress" id="quiz-progress">Questions 1–5 of 10</div>
+      <h2 tabindex="-1">Your starting point</h2>
+      <p id="quiz-note">Choose one answer per question. Your coach will use these answers to prepare for your call.</p>
       <form id="quiz"><div id="questions"></div>
-        <div class="actions"><button type="button" class="back" id="change">← Time</button><button class="button">Review booking →</button></div>
+        <div class="actions"><button type="button" class="back" id="change">← Time</button><button class="button" id="quiz-next">Continue →</button></div>
       </form>
     </section>
     <section id="review" hidden>
       <h2 tabindex="-1">Check your booking</h2>
       <div class="summary"><strong id="chosen"></strong><p>60 minutes · Google Meet · ₹499 total</p><button class="back" id="edit">Change time</button></div>
+      <details class="coach-notes"><summary>Review your 10 answers</summary><dl id="answer-list"></dl></details>
       <form id="checkout">
+        <p id="deadline"></p>
         <label for="email">Where should we send your Meet link?</label>
         <input id="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com">
         <small>Check the spelling before paying. The ₹99 PDF is sold separately.</small>
