@@ -13,16 +13,18 @@ import {questions,followUps,times} from '../backend/live/coaching.mjs';
 import {isDeepStrictEqual} from 'node:util';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='90eb78ea1612c3d16e7c46f61fe9eb75e0b184e2';
+const reviewed='89ebfe244eed6669dce539ef196197f18aa0cc20';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';
-const details='dist/plan-details.js';
-const version='1.1.0-review';
+const draft='lean-v2-2026-12-draft',version='lean-v2-2026-12';
+const planner='dist/plan-v2.js';
+const v2Files=['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-v2.css',
+  'plan-pdf.js','live-payment-flow.js','live-recover.html','live-recover.js','live-checkout.html','live-checkout-loader.js'];
 const files=['dist','wrangler.jsonc',config,'backend/live/schema','backend/live/live-worker.mjs',
   'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs'];
 const prompts=[
-  ['CONTENT_REVIEW_APPROVED','The trainer and dietitian approved these plans (rules 1.1.0-review, details 2026-12-16-review.2).'],
+  ['CONTENT_REVIEW_APPROVED','A qualified trainer and dietitian approved the new INR 99 V2 workouts and meal plans, including the expanded options.'],
   ['POLICY_PAGES_PUBLISHED','I checked and approve the staged terms, cancellation policy, privacy, address and support process for both products.'],
   ['SECURITY_REVIEW_APPROVED','I completed my security review and checked account access, private keys and backups.'],
   ['FULFILMENT_READY','I verified live Razorpay capture and webhooks, test PDF recovery and blocking after the full test refund.'],
@@ -46,8 +48,9 @@ export function snapshot(checkCurrent=true){
     requireOK(name&&!name.startsWith('/')&&!name.includes('..'),'Unexpected release file.');
     result.set(name,git('cat-file','blob',sha));
   }
-  requireOK(text(result.get('dist/personalization-v1.js')).includes("const version = '"+version+"'")&&
-    text(result.get(details)).includes("const version='2026-12-16-review.2'"),'Content version changed.');
+  requireOK(v2Files.every(f=>result.has('dist/'+f))&&
+    text(result.get('dist/plan-v2-schema.js')).includes("const version='"+draft+"'")&&
+    text(result.get(planner)).includes('const PROFESSIONALLY_REVIEWED=false;'),'Content version changed.');
   return result;
 }
 function replaceOnce(map,name,from,to){
@@ -70,14 +73,24 @@ export function releaseCopy(source,answers){
   cfg.vars.COACHING_ENABLED='true';
   cfg.vars.APPROVED_RULES_VERSION=version;
   out.set(config,Buffer.from(JSON.stringify(cfg,null,2)));
-  replaceOnce(out,details,'suitableForSale:false','suitableForSale:'+answers.CONTENT_REVIEW_APPROVED);
-  replaceOnce(out,details,'NOT PROFESSIONALLY REVIEWED','OWNER CONFIRMED REVIEW');
-  replaceOnce(out,'dist/live-checkout-loader.js','plan-details.js?v=1','plan-details.js?v=release-1.1.0');
-  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3','live-checkout-loader.js?v=release-1.1.0-coaching');
+  // The owner attestation applies only to this private release copy. The
+  // tracked generator and the test site stay unapproved.
+  for(const file of ['plan-v2-schema.js','live-checkout-loader.js','live-recover.js','plan-pdf.js'])
+    replaceOnce(out,'dist/'+file,draft,version);
+  replaceOnce(out,planner,'const PROFESSIONALLY_REVIEWED=false;','const PROFESSIONALLY_REVIEWED='+answers.CONTENT_REVIEW_APPROVED+';');
+  replaceOnce(out,planner,'NOT PROFESSIONALLY REVIEWED','OWNER CONFIRMED REVIEW');
+  replaceOnce(out,planner,' The expanded menu needs dietitian review.','');
+  const loader='dist/live-checkout-loader.js';
+  replaceOnce(out,loader,'if(v2){',"if(!v2){close('Please refresh to load the current questionnaire.');return;}if(v2){");
+  for(const file of ['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-pdf.js?v=3&v2=1','live-payment-flow.js?v=2&v2=2'])
+    replaceOnce(out,loader,"load('"+file+"')","load('"+file.split('?')[0]+"?v="+version+"')");
+  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=2','live-checkout-loader.js?v='+version);
+  replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=1','plan-pdf.js?v='+version);
+  replaceOnce(out,'dist/live-recover.html','live-recover.js"','live-recover.js?v='+version+'"');
   return out;
 }
 export function validStatus(s,phase){
-  const open=phase==='open',g=s?.gates;
+  const open=phase==='open'||phase==='existing',g=s?.gates;
   if(!g||s.ok!==true||s.mode!=='live'||s.amountPaise!==9900||s.currency!=='INR'||
     s.activeProduct!=='lil-one-plan-v1'||s.checkoutReady!==open||g.LIVE_PAYMENTS_ENABLED!==open||
     !Array.isArray(s.missingGates))return false;
@@ -86,6 +99,7 @@ export function validStatus(s,phase){
     'TURNSTILE_EXPECTED_ACTION','TURNSTILE_EXPECTED_HOSTNAME'];
   if(!required.every(name=>g[name]===true))return false;
   if(phase==='initial')return s.missingGates.every(keyOf);
+  if(phase!=='existing'&&s.activeRulesVersion!==version)return false;
   return g.APPROVED_RULES_VERSION===true&&prompts.every(([name])=>g[name]===true)&&
     (open?s.missingGates.length===0&&Boolean(s.turnstileSiteKey):
       s.missingGates.length===1&&s.missingGates[0]==='LIVE_PAYMENTS_ENABLED');
@@ -109,7 +123,7 @@ export async function launch(io){
   try{
     await io.deploy(live,'api');
     await io.verify(live,'open');
-    return 'Verified. The INR 99 PDF and INR 499 coaching checkouts are open. No purchase was made by this command.';
+    return 'Verified. The INR 99 V2 questionnaire and PDF and INR 499 coaching are open. No purchase was made.';
   }catch{
     io.log('Could not verify activation. Restoring the paused payment service now.');
     await pause(io,answers);
@@ -134,6 +148,13 @@ async function status(phase){
     'Unexpected production payment status for '+phase+'.');
 }
 const staging=site.replace('leanislaw.','leanislaw-staging.');
+export async function verifyStagedPlan(bundle){
+  const r=await read(api.replace('payments-live','payments-test')+'/api/status',{headers:{Origin:staging}});
+  const data=await r.json();
+  requireOK(r.ok&&data.mode==='test'&&data.checkoutReady&&data.amountPaise===9900&&
+    data.currency==='INR'&&data.activeRulesVersion===draft,'The test site must be serving the V2 questionnaire.');
+  await webFiles(bundle,v2Files,staging);
+}
 const updated=['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html',
   'index.html','coaching.html','coaching.js?v=10','coaching.css?v=10','app.js?v=coaching','visual-controls.js',
   'site.js','content/site.json','payment-site.js'];
@@ -229,16 +250,16 @@ async function main(action){
   requireOK(fs.existsSync(cli),'The local Cloudflare CLI was not found.');
   const source=snapshot(action!=='--pause');
   const prepare=action==='--prepare-coaching';
-  const upgrade=action==='--upgrade'||prepare;
+  const upgrade=action==='--upgrade'||prepare||action==='--check';
   const io={source,ask,deploy,log:console.log,
     async preflight(){
       console.log('Checking the current checkout and staged coaching release. No order will be created.');
       await retry(async()=>{
-        await Promise.all([status(upgrade?'open':'initial'),checkSites(upgrade),
-          webFiles(source,updated,staging),checkCoaching(true)]);
+        await Promise.all([status(upgrade?'existing':'initial'),checkSites(upgrade),
+          webFiles(source,updated,staging),checkCoaching(true),verifyStagedPlan(source)]);
       },3);
       console.log('Checks passed. No changes made yet. These checks cannot validate private keys or dashboard settings.');
-      if(action==='--open'||upgrade){
+      if(action!=='--check'){
         const tools=databaseTools(root,cli);
         // Storage preparation returns before launch. Both publication paths
         // must still verify all eight live settings before asking for approval.
@@ -256,9 +277,8 @@ async function main(action){
       console.log('Checking the public result. Allow a few minutes for Cloudflare to update.');
       if(phase==='stop')return retry(()=>status('paused'),8);
       await retry(()=>status(phase),8);
-      await retry(()=>webFiles(bundle,['live-checkout.html','live-checkout-loader.js?v=release-1.1.0-coaching',
-        'plan-details.js?v=release-1.1.0','plan-pdf.js?v=3','live-payment-flow.js?v=2',
-        'personalization-v1.js?v=2','launch-state.js','start.html',...updated]),phase==='open'?3:14);
+      const expected=v2Files.map(f=>f.endsWith('.js')?f+'?v='+version:f);
+      await retry(()=>webFiles(bundle,[...expected,'launch-state.js','start.html',...updated]),phase==='open'?3:14);
       await retry(()=>checkSites(phase==='open'),3);
       if(phase==='open')await retry(()=>checkCoaching(false),3);
     }

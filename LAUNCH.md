@@ -1,3 +1,28 @@
+# Upgrade the ₹99 questionnaire and PDF while keeping ₹499 coaching
+
+This release uses the ten-step form tested on the staging site. It leaves the current database, booking schedule, payment keys and saved purchases in place. The coaching database is already prepared. Do not repeat its setup or publish the old coaching release over this version.
+
+## Check before publishing
+
+The owner must confirm that a qualified trainer and dietitian have approved the revised V2 workout and meal content. Approval for the previous plan does not cover the new material. Keep the existing public checkout open while review is pending.
+
+From this release folder, run the read-only check with the existing Node installation.
+
+```powershell
+& "..\Tools\node.exe" ".\scripts\owner-launch.mjs" --check
+```
+
+The check compares the test questionnaire, generator, payment flow, recovery and PDF files with the release source. The public site can still serve the earlier version during this check.
+
+## Owner release after review
+
+Use --upgrade in place of --check only when ready to publish. Confirm each statement only when true. Both checkouts pause during publication. Keep PowerShell open. Type OPEN BOTH only after the paused site passes verification. The release checks the exact V2 version, website files, payment readiness, and booking slots. On failure after opening it attempts to pause sales. Check the final status before sharing the link.
+
+Use --open from this release to resume a paused update after fixing the problem. Use --pause from this release to stop new payments while keeping recovery and existing bookings. Existing buyers retain their original saved plans.
+
+<details>
+<summary>Previous coaching release setup for reference only. Skip for V2.</summary>
+
 # Add ₹499 coaching to the existing ₹99 site
 
 Use this section if the ₹99 checkout is already open. The booking change is separate from the current public website until you publish it. Avoid merging to an auto-deploying main branch or running a plain production deploy. The repository's default flags close checkout.
@@ -73,6 +98,9 @@ The second command verifies all eight live payment and delivery settings by name
 ```
 
 Only type **OPEN BOTH** when ready to accept real orders for both products. Verify the public booking page and PDF entry point. The release checks read availability without buying. If paused mid-update use `--open` from this same folder once the issue is fixed. Use `--pause` on this release to pause new sales while preserving recovery and processing existing bookings. The previous release script cannot manage paid coaching bookings.
+
+
+</details>
 
 ## Day-to-day operation
 

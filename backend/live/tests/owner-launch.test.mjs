@@ -1,17 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,writeFileSync,mkdirSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
 import {launch,pause,validStatus,releaseCopy,validBooking} from '../../../scripts/owner-launch.mjs';
 import {databaseTools,prepareBookings} from '../../../scripts/coaching-db.mjs';
-import {createLiveApp} from '../live-worker.mjs';
-import Personalizer from '../../../dist/personalization-v1.js';
 import {TestD1} from './sqlite-d1.mjs';
 
 const cfg='backend/live/wrangler.production.jsonc';
 const details='dist/plan-details.js';
-const source=new Map([cfg,details,'dist/live-checkout-loader.js','dist/live-checkout.html','dist/start.html']
+const source=new Map([cfg,details,'dist/live-checkout-loader.js','dist/live-checkout.html','dist/start.html',
+  'dist/plan-v2.js','dist/plan-v2-schema.js','dist/plan-v2-catalog.js','dist/plan-pdf.js','dist/live-recover.js',
+  'dist/live-recover.html','dist/plan-engine.js','dist/personalization-v1.js','backend/live/live-worker.mjs',
+  'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs']
   .map(name=>[name,readFileSync(new URL('../../../'+name,import.meta.url))]));
+// Load the actual private bundle with the mocked owner's consent, without
+// modifying any tracked review flags or calling external providers.
+async function runtime(t,bundle){
+  const root=mkdtempSync(join(tmpdir(),'plan-release-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  for(const [name,bytes] of bundle){
+    const dest=join(root,name);
+    mkdirSync(dirname(dest),{recursive:true});
+    writeFileSync(dest,bytes);
+  }
+  const load=name=>import(pathToFileURL(join(root,name)).href);
+  return {createLiveApp:(await load('backend/live/live-worker.mjs')).createLiveApp,
+    V2:(await load('dist/plan-v2.js')).default,pdf:(await load('dist/plan-pdf.js')).default};
+}
 const vars=map=>JSON.parse(map.get(cfg)).vars;
 function storageFixture(){
   const {db}=new TestD1(),calls=[];
@@ -134,7 +152,7 @@ test('final verification failure pauses sales again and reports a failed pause',
   io.failure='stop';
   await assert.rejects(pause(io,io.answers),/PAUSE NOT VERIFIED/);
 });
-test('mock owner release uses identical reviewed content for checkout and delivery, preserves source and can pause',async()=>{
+test('mock owner release uses identical reviewed content for checkout and delivery, preserves source and can pause',async t=>{
   const io=fixture();
   await launch(io);
   assert.deepEqual(io.calls,['preflight','confirmed','api false','site false','paused','api true','open']);
@@ -147,10 +165,10 @@ test('mock owner release uses identical reviewed content for checkout and delive
   assert.equal(vars(paused).LIVE_PAYMENTS_ENABLED,'false');
   assert.deepEqual(vars(live),{...vars(paused),LIVE_PAYMENTS_ENABLED:'true'});
   assert.deepEqual(live.get(details),site.get(details));
-  assert.match(site.get('dist/live-checkout-loader.js').toString(),/plan-details.js\?v=release-1.1.0/);
-  const context={};
-  vm.runInNewContext(live.get(details).toString(),context);
-  const app=createLiveApp({build:a=>context.LeanPlanDetails.enrich(Personalizer.build(a)),
+  assert.deepEqual(live.get('dist/plan-v2.js'),site.get('dist/plan-v2.js'));
+  assert.match(source.get('dist/plan-v2.js').toString(),/PROFESSIONALLY_REVIEWED=false/);
+  const {createLiveApp}=await runtime(t,live);
+  const app=createLiveApp({
     fetcher(){throw Error('No provider calls allowed');}});
   const db=new TestD1();
   for(const [build,phase] of [[source,'initial'],[paused,'paused'],[live,'open']]){
@@ -175,21 +193,23 @@ test('mock owner release uses identical reviewed content for checkout and delive
     assert(!validStatus({...status,amountPaise:1},phase));
     assert(!validStatus({...status,mode:'test'},phase));
     assert(!validStatus({...status,gates:{...status.gates,DB_SCHEMA:false}},phase));
-    if(phase==='open')assert(!validStatus(status,'initial'));
+    if(phase==='open'){
+      assert(!validStatus(status,'initial'));
+      assert(!validStatus({...status,activeRulesVersion:'1.1.0-review'},'open'));
+      assert(!validStatus({...status,activeRulesVersion:undefined},'open'));
+    }
   }
   assert.equal(db.prepare('SELECT count(*) n FROM live_orders').first().n,0);
   await pause(io,io.answers);
   assert.deepEqual(io.calls.slice(-2),['api false','stop']);
 });
-test('only the owner-opened fixture accepts a simulated INR 99 order with the reviewed generator',async()=>{
+test('only the owner-opened fixture accepts a simulated INR 99 order with the reviewed generator',async t=>{
   const io=fixture();
   await launch(io);
   const [paused,,live]=io.releases;
-  const context={};
-  vm.runInNewContext(live.get(details).toString(),context);
+  const {createLiveApp,V2,pdf}=await runtime(t,live);
   const db=new TestD1(),providers=[];
   const app=createLiveApp({
-    build:answers=>context.LeanPlanDetails.enrich(Personalizer.build(answers)),
     fetcher:async(url,options)=>{
       providers.push(url);
       if(url.endsWith('/siteverify'))return Response.json({success:true,action:'lean_checkout',
@@ -202,9 +222,7 @@ test('only the owner-opened fixture accepts a simulated INR 99 order with the re
     const env={...vars(bundle),DB:db,RAZORPAY_KEY_ID:'rzp_live_mock',RAZORPAY_KEY_SECRET:'mock',
       RAZORPAY_WEBHOOK_SECRET:'mock',TURNSTILE_SECRET:'mock',ORDER_RATE_LIMIT_SALT:'a'.repeat(32),
       EMAIL_BRIDGE_SECRET:'b'.repeat(32),EMAIL_WEBAPP_URL:'https://script.google.com/macros/s/mock1234567890123/exec'};
-    const answers={age:30,limitations:'none',height:170,weight:70,goal:'muscle',experience:'some',
-      days:3,minutes:30,equipment:'dumbbells',equipmentOther:'',activity:'mixed',diet:'vegetarian',
-      allergyStatus:'none',allergies:'',avoid:'',prep:'20',budget:250,obstacle:'consistency'};
+    const answers={...V2.sample('home'),confirmed:true};
     return app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/orders',{
       method:'POST',headers:{Origin:env.PUBLIC_ORIGIN,'Content-Type':'application/json','cf-connecting-ip':'192.0.2.1'},
       body:JSON.stringify({answers,email:'buyer@example.com',consent:true,turnstileToken:'mock-turnstile-token'})
@@ -219,5 +237,40 @@ test('only the owner-opened fixture accepts a simulated INR 99 order with the re
   const saved=JSON.parse(db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json);
   assert.equal(saved.details.suitableForSale,true);
   assert.equal(saved.rulesVersion,vars(live).APPROVED_RULES_VERSION);
+  assert.equal(saved.profileSummary.length,9); // Step 10 is confirmation.
+  assert.equal(saved.profileSummary[1].title,'Fitness goals');
+  const bytes=Buffer.from(pdf.exportDocument(saved)).toString('latin1');
+  assert.match(bytes,/PERSONALISED PURCHASE/);
+  assert.doesNotMatch(bytes,/FOR REVIEW ONLY|needs dietitian review|DEVELOPMENT PREVIEW/);
   assert(!saved.testOrder);
+});
+
+test('paid checkout loads V2 only and closes on stale API responses',async()=>{
+  const io=fixture();
+  await launch(io);
+  const bundle=io.releases.at(-1);
+  const loader=bundle.get('dist/live-checkout-loader.js').toString();
+  for(const activeRulesVersion of [undefined,'1.1.0-review',vars(bundle).APPROVED_RULES_VERSION]){
+    const loaded=[],gate={querySelector:()=>({})},workspace={};
+    const window={LeanPaymentSite:{mode:'live',api:'https://mock.invalid'}};
+    const context=vm.createContext({window,document:{
+      getElementById:id=>id==='live-checkout-gate'?gate:workspace,
+      createElement:()=>({}),head:{appendChild(script){
+        const name=script.src.split('?')[0];
+        loaded.push(name);
+        if(name.startsWith('plan-v2-')||name==='plan-v2.js')
+          vm.runInContext(bundle.get('dist/'+name).toString(),context);
+        script.onload();
+      }}
+    },fetch:async()=>Response.json({checkoutReady:true,activeRulesVersion,mode:'live',
+      amountPaise:9900,currency:'INR',turnstileSiteKey:'mock-allowed-key'})});
+    context.window=context;
+    context.LeanPaymentSite=window.LeanPaymentSite;
+    await vm.runInContext(loader,context);
+    assert(!loaded.includes('app.js'));
+    const current=activeRulesVersion===vars(bundle).APPROVED_RULES_VERSION;
+    assert.equal(loaded.includes('app-v2.js'),current);
+    assert.equal(gate.hidden,current);
+    if(current)assert.equal(context.LeanV2Schema.topics.length,10);
+  }
 });
