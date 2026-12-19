@@ -410,7 +410,7 @@ test('a pre-migration verified order can finalize against its original profile d
   assert(t.plan());assert.equal(t.state.mail.length,1);
 });
 
-import {times,questions,bookingOpen} from '../coaching.mjs';
+import {times,questions,followUps,coachBrief,bookingOpen} from '../coaching.mjs';
 function coaching(){
   const f=setup(),{env,state,script,request,post}=f;
   const events=new Map();
@@ -439,7 +439,8 @@ test('coaching lists eight IST hours every day, respects notice, exclusions, ori
   const {slots,db,input,state,env,request,book}=coaching();
   const list=await (await slots()).json();
   assert.equal(list.slots.length,112);
-  assert.equal(list.questions.length,5);
+  assert.equal(list.questions.length,10);
+  assert.deepEqual(list.followUps,followUps);
   assert.equal(list.serverNow,state.now);
   assert.equal(list.noticeMs,86400000);
   for(let i=0;i<14;i++)assert.deepEqual(list.slots.slice(i*8,i*8+8).map(ms=>(ms-state.now)/3600000-24*(i+1)),[6,7,10,11,15,16,19,20]);
@@ -575,13 +576,40 @@ test('missed webhook reconciles, retries mail with same event, then removes old 
   state.now+=32*86400000;await tick();
   assert.equal(db.prepare('SELECT answers FROM coaching_bookings').first().answers,null);
 });
-test('saved frequency ranges survive a non-UTF8 mail transport and keep the original booking answers',async()=>{
+test('new bookings require ten answers and a follow-up matching the selected goal',async()=>{
+  const {book,input,db}=coaching();
+  for(const answers of [input.answers.slice(0,5),input.answers.slice(0,9),[...input.answers,'extra'],
+    ['Improve endurance',...input.answers.slice(1)],['__proto__',...input.answers.slice(1)]]){
+    assert.equal((await book({answers})).status,400);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM coaching_bookings').first().n,0);
+});
+test('every goal delivers the ten selections only to the coach using the existing signed format',async()=>{
+  for(const [goal,follow] of Object.entries(followUps)){
+    for(const priority of follow.slice(1)){
+      const {book,check,db,state,events}=coaching();
+      const longest=q=>q.slice(1).sort((a,b)=>b.length-a.length)[0];
+      const answers=[goal,priority,...questions.slice(2).map(longest)];
+      const lines=coachBrief(answers);
+      assert.equal(lines.length,5);
+      assert(lines.every(line=>line.length<80&&/^[\x20-\x7E]+$/.test(line)));
+      assert.equal((await book({answers})).status,201);
+      assert.deepEqual(JSON.parse(db.prepare('SELECT answers FROM coaching_bookings').first().answers),answers);
+      assert.equal((await (await check()).json()).delivered,true);
+      assert.equal(state.mail.length,2);
+      assert(lines.every(line=>state.mail[1].body.includes(line)));
+      assert(answers.every(a=>state.mail[1].body.includes(a)));
+      assert(answers.every(a=>!state.mail[0].body.includes(a)&&!JSON.stringify([...events.values()]).includes(a)));
+    }
+  }
+});
+test('existing five-answer bookings still send on retry, including old frequency ranges',async()=>{
   const {book,check,state,db,script,input}=coaching();
-  const values=input.answers.slice();
-  values[2]=questions[2][2];
+  const values=['Build muscle','Just starting','1\u20132 days a week','At a gym','Planning my week'];
   const post=script.doPost;
   script.doPost=e=>post({postData:{contents:Buffer.from(e.postData.contents).toString('latin1')}});
-  await book({answers:values});
+  await book();
+  db.prepare('UPDATE coaching_bookings SET answers=? WHERE slot=?').bind(JSON.stringify(values),input.slot).run();
   assert.equal((await (await check()).json()).delivered,true);
   assert.match(state.mail[1].body,/1-2 days a week/);
   assert.deepEqual(JSON.parse(db.prepare('SELECT answers FROM coaching_bookings').first().answers),values);
