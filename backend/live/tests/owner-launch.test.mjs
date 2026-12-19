@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {launch,pause,validStatus,releaseCopy} from '../../../scripts/owner-launch.mjs';
+import {launch,pause,validStatus,releaseCopy,validBooking} from '../../../scripts/owner-launch.mjs';
+import {databaseTools,prepareBookings} from '../../../scripts/coaching-db.mjs';
 import {createLiveApp} from '../live-worker.mjs';
 import Personalizer from '../../../dist/personalization-v1.js';
 import {TestD1} from './sqlite-d1.mjs';
@@ -12,6 +13,88 @@ const details='dist/plan-details.js';
 const source=new Map([cfg,details,'dist/live-checkout-loader.js','dist/live-checkout.html','dist/start.html']
   .map(name=>[name,readFileSync(new URL('../../../'+name,import.meta.url))]));
 const vars=map=>JSON.parse(map.get(cfg)).vars;
+function storageFixture(){
+  const {db}=new TestD1(),calls=[];
+  db.exec(`DROP TABLE coaching_bookings; DROP TABLE coaching_blackouts;
+    INSERT INTO live_orders(order_id,receipt,amount_paise,currency,profile_digest,created_at)
+    VALUES ('existing','receipt',9900,'INR','fixture',1);
+    INSERT INTO live_plans VALUES ('existing','{}',1)`);
+  const sql='backend/live/schema/0004_coaching.sql';
+  const source=new Map([cfg,sql].map(name=>[name,readFileSync(new URL('../../../'+name,import.meta.url))]));
+  return {source,db,calls,prepare:true,
+    ask(){calls.push('ask');return 'PREPARE';},
+    backup(){calls.push('backup');},
+    query(stmt,count){
+      if(stmt.startsWith('SELECT'))return [{results:db.prepare(stmt).all()}];
+      assert.equal(count,4);
+      calls.push('create');
+      db.exec(stmt);
+    }
+  };
+}
+test('Cloudflare read timeout retries without replaying a write or leaking output',async()=>{
+  const io=storageFixture(),events=[],logs=[];
+  const {query}=databaseTools('.','mock',{spawn(_exe,args,opts){
+    const sql=args.at(-1);
+    assert.equal(args[1],'d1');
+    if(sql.startsWith('SELECT')){
+      events.push('read');
+      if(events.length===1)return {status:1,stderr:'fetch failed private-value'};
+      if(events.length===2)assert.match(opts.env.NODE_OPTIONS,/ipv4first/);
+      return {status:0,stdout:JSON.stringify([{success:true,results:io.db.prepare(sql).all()}])};
+    }
+    events.push('write');
+    io.db.exec(sql);
+    return {status:1,stderr:'fetch failed private-value'};
+  },wait:async()=>{},log:m=>logs.push(m)});
+  await assert.rejects(prepareBookings({...io,query}),/No automatic retry/);
+  assert.deepEqual(events,['read','read','read','write']);
+  assert.equal(logs.length,1);
+  assert.doesNotMatch(logs[0],/private-value/);
+  assert.match(await prepareBookings({...io,query}),/already verified/);
+  assert.deepEqual(io.calls,['ask','backup']);
+  io.db.close();
+});
+test('payment checks distinguish connectivity from sign-in and require every setting',async()=>{
+  const names=['RAZORPAY_KEY_ID','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','ADMIN_TOKEN',
+    'ORDER_RATE_LIMIT_SALT','TURNSTILE_SECRET','EMAIL_BRIDGE_SECRET','EMAIL_WEBAPP_URL'];
+  for(const [message,expected,attempts] of [['fetch failed',/another connection/,3],
+    ['Authentication error [code: 10000]',/sign-in/,1],['Forbidden',/Access denied/,1],
+    ['',/Missing a live setting/,1]]){
+    let calls=0;
+    const tools=databaseTools('.','mock',{spawn(_exe,args){
+      assert.deepEqual(args.slice(1,3),['secret','list']);
+      calls++;
+      return message?{status:1,stderr:message}:{status:0,stdout:JSON.stringify(names.slice(1).map(name=>({name})))};
+    },wait:async()=>{},log(){}});
+    await assert.rejects(tools.verifySettings(),expected);
+    assert.equal(calls,attempts);
+  }
+  await databaseTools('.','mock',{spawn:()=>({status:0,stdout:JSON.stringify(names.map(name=>({name})))})}).verifySettings();
+});
+test('owner setup backs up before creating storage and preserves orders on repeat',async()=>{
+  const io=storageFixture();
+  assert.match(await prepareBookings(io),/STORAGE READY/);
+  assert.match(await prepareBookings(io),/already verified/);
+  assert.match(await prepareBookings({...io,prepare:false}),/already verified/);
+  assert.deepEqual(io.calls,['ask','backup','create']);
+  assert.equal(io.db.prepare('SELECT order_id FROM live_plans').get().order_id,'existing');
+  assert.equal(io.db.prepare('SELECT count(*) n FROM coaching_bookings').get().n,0);
+  io.db.close();
+});
+test('no setup on missing consent, backup failure, wrong target or partial storage',async()=>{
+  const io=storageFixture();
+  await assert.rejects(prepareBookings({...io,prepare:false}),/missing/);
+  assert.match(await prepareBookings({...io,ask:()=>''}),/Stopped/);
+  await assert.rejects(prepareBookings({...io,backup(){throw Error('backup failed');}}),/backup failed/);
+  const wrong=new Map(io.source);
+  wrong.set(cfg,wrong.get(cfg).toString().replace('leanislaw-orders-live','leanislaw-orders-test'));
+  await assert.rejects(prepareBookings({...io,source:wrong}),/target/);
+  io.db.exec('CREATE TABLE coaching_blackouts(slot INTEGER PRIMARY KEY)');
+  await assert.rejects(prepareBookings(io),/incomplete/);
+  assert.deepEqual(io.calls,['ask']);
+  io.db.close();
+});
 function fixture(answers=['YES','YES','YES','YES','YES','OPEN BOTH']){
   const calls=[],releases=[];
   return {source,calls,releases,log(){},preflight(){calls.push('preflight');},
@@ -80,7 +163,14 @@ test('mock owner release uses identical reviewed content for checkout and delive
     const availability=await app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/coaching/slots',
       {headers:{Origin:env.PUBLIC_ORIGIN}}),env);
     assert.equal(availability.status,phase==='open'?200:503);
-    if(phase==='open')assert.equal((await availability.json()).amount,49900);
+    if(phase==='open'){
+      const data=await availability.json();
+      assert(validBooking(data,'live'));
+      for(const change of [{mode:'test'},{amount:9900},{questions:data.questions.slice(0,5)},
+        {followUps:{}},{noticeMs:3600000},{slots:[data.serverNow+86400000]}]){
+        assert(!validBooking({...data,...change},'live'));
+      }
+    }
     assert(validStatus(status,phase),phase+' '+status.missingGates);
     assert(!validStatus({...status,amountPaise:1},phase));
     assert(!validStatus({...status,mode:'test'},phase));
