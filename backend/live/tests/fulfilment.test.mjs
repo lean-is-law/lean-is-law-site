@@ -410,7 +410,7 @@ test('a pre-migration verified order can finalize against its original profile d
   assert(t.plan());assert.equal(t.state.mail.length,1);
 });
 
-import {times,questions} from '../coaching.mjs';
+import {times,questions,bookingOpen} from '../coaching.mjs';
 function coaching(){
   const f=setup(),{env,state,script,request,post}=f;
   const events=new Map();
@@ -440,16 +440,79 @@ test('coaching lists eight IST hours every day, respects notice, exclusions, ori
   const list=await (await slots()).json();
   assert.equal(list.slots.length,112);
   assert.equal(list.questions.length,5);
-  for(let i=0;i<14;i++)assert.deepEqual(list.slots.slice(i*8,i*8+8).map(ms=>(ms-state.now)/3600000-24*i),[6,7,10,11,15,16,19,20]);
+  assert.equal(list.serverNow,state.now);
+  assert.equal(list.noticeMs,86400000);
+  for(let i=0;i<14;i++)assert.deepEqual(list.slots.slice(i*8,i*8+8).map(ms=>(ms-state.now)/3600000-24*(i+1)),[6,7,10,11,15,16,19,20]);
   db.prepare('INSERT INTO coaching_blackouts(slot) VALUES (?)').bind(input.slot).run();
   assert(!(await (await slots()).json()).slots.includes(input.slot));
   assert.equal((await book()).status,409);
   state.now=input.slot+1;
-  assert.equal((await (await slots()).json()).slots[0],input.slot+4*3600000);
+  assert.equal((await (await slots()).json()).slots[0],input.slot+25*3600000);
   assert.equal((await request('/api/coaching/slots',{headers:{Origin:'https://example.com'}})).status,403);
   env.COACHING_ENABLED='paused';
   assert.equal((await slots()).status,503);
   assert.equal((await book()).status,503);
+});
+test('exactly 24 hours closes the slot, including across midnight, month and year boundaries',async()=>{
+  const cutoff=Date.parse('2026-12-31T17:00:00+05:30'),day=86400000;
+  assert(bookingOpen(cutoff+day,cutoff-300000));
+  assert(bookingOpen(cutoff+day,cutoff-1));
+  assert(!bookingOpen(cutoff+day,cutoff));
+  assert(!bookingOpen(cutoff+day,cutoff+1));
+  const {state,slots,book,db}=coaching();
+  for(const hour of [6,7,10,11,15,16,19,20]){
+    const slot=cutoff+day+(hour-17)*3600000;
+    state.now=slot-day-1;
+    assert((await (await slots()).json()).slots.includes(slot));
+    state.now++;
+    assert(!(await (await slots()).json()).slots.includes(slot));
+    assert.equal((await book({slot})).status,400);
+    state.now++;
+    assert.equal((await book({slot})).status,400);
+  }
+  assert.equal(db.prepare('SELECT count(*) n FROM coaching_bookings').first().n,0);
+});
+test('the hold ends at cutoff, and late captured payments go to support without a meeting',async()=>{
+  const {book,input,db,state,check,events,tick}=coaching();
+  const deadline=input.slot-86400000;
+  state.now=deadline-300000;
+  const order=await (await book()).json();
+  assert.equal(order.expires,deadline);
+  assert.equal(order.serverNow,state.now);
+  assert.equal(db.prepare('SELECT expires FROM coaching_bookings').first().expires,deadline);
+  state.now=deadline;
+  assert.equal((await (await check()).json()).state,'review');
+  assert.equal(events.size,0);
+  assert(!state.mail[0].body.includes('meet.google.com'));
+  await tick();
+  assert.equal(events.size,0);
+});
+test('verification just before the deadline stays confirmed, late scheduled verification needs review',async()=>{
+  for(const early of [true,false]){
+    const {book,input,state,check,events,tick}=coaching();
+    await book();
+    state.now=input.slot-86400000-1;
+    if(early)assert.equal((await (await check()).json()).state,'confirmed');
+    state.now+=60000;
+    await tick();
+    assert.equal((await (await check()).json()).state,early?'confirmed':'review');
+    assert.equal(events.size,early?1:0);
+  }
+});
+test('a cutoff reached during verification or order creation never opens checkout',async()=>{
+  for(const step of ['challengeResponse','orderResponse']){
+    const {book,state,input,db}=coaching();
+    state.now=input.slot-86400000-1000;
+    state[step]=()=>{
+      state.now+=1000;
+      return Response.json(step==='challengeResponse'?{success:true,hostname:'example.com'}:
+        {id:order,amount:49900,currency:'INR',receipt:db.prepare('SELECT receipt FROM coaching_bookings').first().receipt});
+    };
+    const response=await book();
+    assert.equal(response.status,409);
+    assert.equal((await response.json()).error,'booking_closed');
+    assert.equal(db.prepare('SELECT count(*) n FROM coaching_bookings').first().n,0);
+  }
 });
 test('invalid answers, date, consent, email and challenge cannot reserve an hour',async()=>{
   const {book,input,db}=coaching();
