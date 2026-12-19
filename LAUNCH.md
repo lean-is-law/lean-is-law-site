@@ -63,9 +63,9 @@ Matching state and notified values mean Google acknowledged the request. A pendi
 
 ## 4. Publish only after testing
 
-This release keeps the existing 1.1.0 PDF. If the combined test site is already running the tested coaching form, leave that site in place. The first command checks both sites, live settings and the existing database structure. Type PREPARE to save a private SQL backup under %LOCALAPPDATA%\LeanIsLaw\Production-backups and add empty booking tables. Press Enter to cancel. The first command never publishes or pauses sales. Keep this backup private because it may contain customer data. Proceed only after storage is verified.
+This release keeps the existing 1.1.0 PDF. If the combined test site is already running the tested coaching form, leave that site in place. The first command checks both sites and the existing database structure. Type PREPARE to save a private SQL backup under %LOCALAPPDATA%\LeanIsLaw\Production-backups and add empty booking tables. Press Enter to cancel. The first command never publishes or pauses sales. Keep this backup private because it may contain customer data. Proceed only after storage is verified.
 
-The second command verifies the current live checkout and staged changes and asks for owner confirmations. Complete this during a quiet period. Both checkouts pause temporarily during the update. Keep PowerShell open and verify the targets are leanislaw-payments-live and leanislaw.
+The second command verifies all eight live payment and delivery settings by name, checks the live checkout and staged changes, then asks for owner confirmations. Complete this during a quiet period. Both checkouts pause temporarily during the update. Keep PowerShell open and verify the targets are leanislaw-payments-live and leanislaw.
 
 ```powershell
 & $node '.\scripts\owner-launch.mjs' --prepare-coaching

@@ -239,15 +239,12 @@ async function main(action){
       },3);
       console.log('Checks passed. No changes made yet. These checks cannot validate private keys or dashboard settings.');
       if(action==='--open'||upgrade){
-        const result=spawnSync(process.execPath,[cli,'secret','list','--format','json','--config',config],
-          {cwd:root,encoding:'utf8',timeout:90000,env:{...process.env,WRANGLER_SEND_METRICS:'false',NO_COLOR:'1'}});
-        requireOK(result.status===0,'Could not check the live account. Sign in to Cloudflare and retry.');
-        let names;
-        try{names=JSON.parse(result.stdout).map(x=>x.name);}catch{throw Error('Unable to check the live settings.');}
-        requireOK(['RAZORPAY_KEY_ID','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','ADMIN_TOKEN',
-          'ORDER_RATE_LIMIT_SALT','TURNSTILE_SECRET','EMAIL_BRIDGE_SECRET','EMAIL_WEBAPP_URL'].every(k=>names.includes(k)),
-          'Missing a live setting. No changes made.');
-        console.log(await prepareBookings({source,ask,prepare,...databaseTools(root,cli)}));
+        const tools=databaseTools(root,cli);
+        // Storage preparation returns before launch. Both publication paths
+        // must still verify all eight live settings before asking for approval.
+        if(!prepare)await tools.verifySettings();
+        console.log('Checking live booking storage.');
+        console.log(await prepareBookings({source,ask,prepare,...tools}));
         if(!prepare)console.log('Only confirm statements you have verified. Press Enter to stop at any question.');
       }
     },

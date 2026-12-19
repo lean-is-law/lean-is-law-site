@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {launch,pause,validStatus,releaseCopy,validBooking} from '../../../scripts/owner-launch.mjs';
-import {prepareBookings} from '../../../scripts/coaching-db.mjs';
+import {databaseTools,prepareBookings} from '../../../scripts/coaching-db.mjs';
 import {createLiveApp} from '../live-worker.mjs';
 import Personalizer from '../../../dist/personalization-v1.js';
 import {TestD1} from './sqlite-d1.mjs';
@@ -32,6 +32,46 @@ function storageFixture(){
     }
   };
 }
+test('Cloudflare read timeout retries without replaying a write or leaking output',async()=>{
+  const io=storageFixture(),events=[],logs=[];
+  const {query}=databaseTools('.','mock',{spawn(_exe,args,opts){
+    const sql=args.at(-1);
+    assert.equal(args[1],'d1');
+    if(sql.startsWith('SELECT')){
+      events.push('read');
+      if(events.length===1)return {status:1,stderr:'fetch failed private-value'};
+      if(events.length===2)assert.match(opts.env.NODE_OPTIONS,/ipv4first/);
+      return {status:0,stdout:JSON.stringify([{success:true,results:io.db.prepare(sql).all()}])};
+    }
+    events.push('write');
+    io.db.exec(sql);
+    return {status:1,stderr:'fetch failed private-value'};
+  },wait:async()=>{},log:m=>logs.push(m)});
+  await assert.rejects(prepareBookings({...io,query}),/No automatic retry/);
+  assert.deepEqual(events,['read','read','read','write']);
+  assert.equal(logs.length,1);
+  assert.doesNotMatch(logs[0],/private-value/);
+  assert.match(await prepareBookings({...io,query}),/already verified/);
+  assert.deepEqual(io.calls,['ask','backup']);
+  io.db.close();
+});
+test('payment checks distinguish connectivity from sign-in and require every setting',async()=>{
+  const names=['RAZORPAY_KEY_ID','RAZORPAY_KEY_SECRET','RAZORPAY_WEBHOOK_SECRET','ADMIN_TOKEN',
+    'ORDER_RATE_LIMIT_SALT','TURNSTILE_SECRET','EMAIL_BRIDGE_SECRET','EMAIL_WEBAPP_URL'];
+  for(const [message,expected,attempts] of [['fetch failed',/another connection/,3],
+    ['Authentication error [code: 10000]',/sign-in/,1],['Forbidden',/Access denied/,1],
+    ['',/Missing a live setting/,1]]){
+    let calls=0;
+    const tools=databaseTools('.','mock',{spawn(_exe,args){
+      assert.deepEqual(args.slice(1,3),['secret','list']);
+      calls++;
+      return message?{status:1,stderr:message}:{status:0,stdout:JSON.stringify(names.slice(1).map(name=>({name})))};
+    },wait:async()=>{},log(){}});
+    await assert.rejects(tools.verifySettings(),expected);
+    assert.equal(calls,attempts);
+  }
+  await databaseTools('.','mock',{spawn:()=>({status:0,stdout:JSON.stringify(names.map(name=>({name})))})}).verifySettings();
+});
 test('owner setup backs up before creating storage and preserves orders on repeat',async()=>{
   const io=storageFixture();
   assert.match(await prepareBookings(io),/STORAGE READY/);
