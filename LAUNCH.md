@@ -1,15 +1,15 @@
-# Lean Is Law founder disclosure update
+# Lean Is Law service descriptions and checkout acknowledgement
 
 ## What is ready
 
-This is a test release of the ₹99 Personalised Workout Plan & Preference-Based Meal Ideas and the ₹499 one-hour Google Meet session. Rhythm Kumar reports no formal personal training or nutrition certifications and no independent professional review. These disclosures do not establish legal compliance. The public site, saved purchases and live payment settings are unchanged by this branch.
+This is a test release of the ₹99 Personalised Workout Plan & Preference-Based Meal Ideas and the ₹499 one-hour Google Meet session. The customer-facing pages, generated PDFs and email templates describe the services without discussing certification or independent review. No professional endorsement is claimed. This wording does not establish legal compliance. The public site, saved purchases and live payment settings are unchanged by this branch.
 
 ## Test the website
 
-Run this command in PowerShell on the owner's computer. It verifies the branch, runs the tests, then updates only the two Cloudflare test services. If Cloudflare asks for sign-in, use the account with the existing test site. No migration, new secret, Razorpay dashboard change or real payment is required.
+Run this command in PowerShell on the owner's computer. It verifies the branch, runs the tests, then updates only the two Cloudflare test services. The local launcher uses the account from the two successful 19 December test uploads. If it is unavailable, the equivalent in-repository script is scripts/stage-v2.mjs. Use the existing test account. No migration, new secret, Razorpay dashboard change or real payment is required.
 
 ```powershell
-& "E:\Lean Is Law\Tools\node.exe" "E:\Lean Is Law\transparency\scripts\stage-v2.mjs"
+& "E:\Lean Is Law\Tools\node.exe" "E:\Lean Is Law\transparency-account.cjs" --stage
 ```
 
 1. Check the founder section, pricing, FAQ and Terms on https://leanislaw-staging.therealaarkay.workers.dev/ on mobile and desktop.
@@ -29,13 +29,13 @@ In **Lean Is Law PDF Delivery**, replace Code.gs with the copied source. Save it
 
 ## Consent and meal checks
 
-The server requires existing consent plus the exact product acknowledgement before requesting an order or reserving an hour. Receipt prefixes lil_P01_ and lil_C01_ identify the PDF and session acknowledgements respectively for Terms version 1 dated 20 December 2026. See the checkout text in dist/live-payment-flow.js and dist/coaching.html at this revision. Each receipt retains its full random suffix. Order creation time is live_orders.created_at or coaching_bookings.created. It records acceptance when the order was submitted, not an exact tick time or proof that the customer read the text. Older receipts do not evidence this acknowledgement. For future changes, archive the original wording in Git, increment the relevant code in the client and backend/payment-core.mjs and update tests together.
+The server requires existing consent plus the exact product acknowledgement before requesting an order or reserving an hour. Receipt prefixes lil_P02_ and lil_C02_ identify the PDF and session service acknowledgements respectively for Terms version 2 dated 20 December 2026. The prior lil_P01_ and lil_C01_ receipts refer to version 1 at revision 0e48aba. They remain unchanged. See the checkout text in dist/live-payment-flow.js and dist/coaching.html at this revision. Each receipt retains its full random suffix. Order creation time is live_orders.created_at or coaching_bookings.created. It records acceptance when the order was submitted, not an exact tick time or proof that the customer read the text. Older receipts do not evidence this acknowledgement. For future changes, archive the original wording in Git, increment the relevant code in the client and backend/payment-core.mjs and update tests together.
 
 Only food choices, exclusions, staple preference, meal source, facilities, preparation time and budget reach the meal selector. Availability is inferred from what the buyer can source or prepare. No inventory or price service is used. Ingredient rotation helps vary suggestions. It does not calculate nutrient targets. Health and allergy checks still run first.
 
 ## Before any public change
 
-TODO(owner) The original release checklist requires independent trainer and dietitian review. The new disclosure states this has not happened. This build cannot honestly make the previous approval declaration. Do not run older launchers to publish it. Resolve that release requirement and recheck the disclosures, policy and safety review before any public rollout. Test the matching website, payment service and email copy together. A staging update does not pause or replace the current public site.
+TODO(owner) The original release checklist requires independent trainer and dietitian review. The owner reported that this has not happened. The review requirement is independent of the text shown to customers. This build cannot honestly make the previous approval declaration. Do not run older launchers to publish it. Resolve that release requirement and recheck the disclosures, policy and safety review before any public rollout. Test the matching website, payment service and email copy together. A staging update does not pause or replace the current public site.
 
 ---
 

@@ -137,12 +137,13 @@ test('each PDF clearly labels the founder, product, meal limits and seven comple
     const pdfText=Buffer.from(pdf.exportDocument(build(kind),{preview:true})).toString('latin1');
     const copy=[...pdfText.matchAll(/\((.*?)\) Tj/g)].map(m=>m[1]).join(' ');
     for(const term of ['Personalised Workout Plan & Preference-Based Meal Ideas','Rhythm Kumar','predefined rules',
-      'no formal personal training or nutrition certifications','No independently qualified trainer, dietitian or nutritionist',
+      'founded and manages Lean Is Law',
       'Preference-Based Meal Suggestions','Replace, rearrange or disregard','nutritional adequacy',
       'calorie, protein, macronutrient or medical nutrition requirements','not a prescribed diet']){
       assert(copy.includes(term),term);
     }
     assert.equal((copy.match(/\/ Meal ideas/g)||[]).length,7);
+    assert.doesNotMatch(copy,/certificat|no independently qualified|no one reviews|qualifications|awaiting review/i);
     assert(!copy.includes('MEAL IDEAS CONTINUED'));
   }
 });

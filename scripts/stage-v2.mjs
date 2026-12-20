@@ -70,7 +70,7 @@ try{
     const page=await(await get(site+'/live-checkout')).text();
     assert(page.includes('plan-v2.css')&&page.includes('coaching.html'));
     const checkout=await(await get(site+'/live-payment-flow.js')).text();
-    assert(checkout.includes('required data-pay-ack')&&checkout.includes("acknowledgement:'P01'"));
+    assert(checkout.includes('required data-pay-ack')&&checkout.includes("acknowledgement:'P02'"));
     const js=await(await get(site+'/plan-v2-schema.js')).text();
     assert(js.includes(V2.version));
     const booking=await(await get(site+'/coaching')).text();
@@ -78,11 +78,18 @@ try{
     assert(booking.includes('Booking closes exactly 24 hours')&&booking.includes('id="deadline"'));
     assert(booking.includes('id="quiz-progress"')&&booking.includes('Review your 10 answers'));
     const client=await(await get(site+'/coaching.js')).text();
-    assert(client.includes("acknowledgement:'C01'"));
+    assert(client.includes("acknowledgement:'C02'"));
     assert(client.includes('refreshTimes')&&client.includes('booking_closed')&&client.includes('followUps'));
     const home=await(await get(site+'/')).text();
     assert(home.includes('id="founder"')&&home.includes('6.5 years'));
+    for(const html of [page,home,booking,checkout]){
+      assert(!/certifications?|founder.{0,3} qualifications|lack of independent review|no independently qualified|no one reviews/i.test(html));
+    }
+    const pdf=await(await get(site+'/plan-pdf.js')).text();
+    assert(pdf.includes('predefined rules')&&!/certifications?|no independently qualified/i.test(pdf));
+    const terms=await(await get(site+'/terms')).text();
+    assert(terms.includes('Version 2')&&terms.includes('clinical nutrition therapy'));
     assert(home.includes('class="link-button" href="coaching.html"'));
   });
-  console.log('TEST READY. Check the disclosures and both acknowledgements. No purchase was made. Open '+site+'/live-checkout and '+site+'/coaching');
+  console.log('TEST READY. Check the updated wording and both acknowledgements. No purchase was made. Open '+site+'/live-checkout and '+site+'/coaching');
 }finally{rmSync(tmp,{recursive:true,force:true});}

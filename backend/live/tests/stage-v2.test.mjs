@@ -30,7 +30,7 @@ async function simulate({branch='transparency/meal-ideas-and-consent',delay=8640
       const api=pathname.startsWith('/api/');
       assert.equal(hostname,(api?'leanislaw-payments-test':'leanislaw-staging')+'.therealaarkay.workers.dev');
       const pages={'/':'index.html','/live-checkout':'live-checkout.html','/coaching':'coaching.html',
-        '/live-payment-flow.js':'live-payment-flow.js','/coaching.js':'coaching.js','/plan-v2-schema.js':'plan-v2-schema.js'};
+        '/plan-pdf.js':'plan-pdf.js','/terms':'terms.html','/live-payment-flow.js':'live-payment-flow.js','/coaching.js':'coaching.js','/plan-v2-schema.js':'plan-v2-schema.js'};
       if(pathname.endsWith('/slots'))assert.equal(opts.headers.Origin,'https://leanislaw-staging.therealaarkay.workers.dev');
       return {ok:true,url,text:async()=>readFileSync(new URL('../dist/'+pages[pathname],script),'utf8'),
         json:async()=>({mode:'test',checkoutReady:true,amountPaise:9900,currency:'INR',activeRulesVersion:V2.version,

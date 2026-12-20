@@ -228,7 +228,7 @@ test('only the owner-opened fixture accepts a simulated INR 99 order with the re
     const answers={...V2.sample('home'),confirmed:true};
     return app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/orders',{
       method:'POST',headers:{Origin:env.PUBLIC_ORIGIN,'Content-Type':'application/json','cf-connecting-ip':'192.0.2.1'},
-      body:JSON.stringify({answers,email:'buyer@example.com',consent:true,acknowledgement:'P01',turnstileToken:'mock-turnstile-token'})
+      body:JSON.stringify({answers,email:'buyer@example.com',consent:true,acknowledgement:'P02',turnstileToken:'mock-turnstile-token'})
     }),env);
   }
   assert.equal((await order(paused)).status,503);

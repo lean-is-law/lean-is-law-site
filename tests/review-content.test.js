@@ -23,7 +23,7 @@ test('saved test orders and previews have the same safety ending as purchases wi
   for(const copy of [plan,saved,live]){
     const raw=Buffer.from(pdf.exportDocument(copy)).toString('latin1');
     const text=Array.from(raw.matchAll(/\((.*?)\) Tj ET/g),m=>m[1]).join(' ');
-    assert.doesNotMatch(text,/Not yet ready|still requires qualified|not connected|Razorpay|paid AI|Rules:|Details:|UNREVIEWED|Development copy|Demo only|draft examples|before customer use|before a paid launch/i);
+    assert.doesNotMatch(text,/certifications|no independently qualified|Not yet ready|still requires qualified|not connected|Razorpay|paid AI|Rules:|Details:|UNREVIEWED|Development copy|Demo only|draft examples|before customer use|before a paid launch/i);
     assert(!text.includes(plan.details.version));
     assert(!text.includes(plan.rulesVersion));
     assert.match(text,/How to use this plan.*no guarantee of allergy safety.*Do not train through pain/i);

@@ -13,7 +13,7 @@ import {questions,followUps,times} from '../backend/live/coaching.mjs';
 import {isDeepStrictEqual} from 'node:util';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='3a2d4709b1324df6607e7c767cb0bf4f91886d3a';
+const reviewed='7a69293ec7de5e8062ce0c45fc5135608307b3a4';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';
@@ -23,7 +23,7 @@ const v2Files=['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js'
   'plan-pdf.js','live-payment-flow.js','live-recover.html','live-recover.js','live-checkout.html','live-checkout-loader.js'];
 const files=['dist','wrangler.jsonc',config,'backend/live/schema','backend/live/live-worker.mjs',
   'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs'];
-const releaseTag=version+'-disclosure1';
+const releaseTag=version+'-scope2';
 const prompts=[
   ['CONTENT_REVIEW_APPROVED','I have verified independent trainer and dietitian review of this exact version and checked that its disclosures reflect that review.'],
   ['POLICY_PAGES_PUBLISHED','I checked and approve the staged terms, cancellation policy, privacy, address and support process for both products.'],
@@ -83,10 +83,10 @@ export function releaseCopy(source,answers){
 
   const loader='dist/live-checkout-loader.js';
   replaceOnce(out,loader,'if(v2){',"if(!v2){close('Please refresh to load the current questionnaire.');return;}if(v2){");
-  for(const file of ['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-pdf.js?v=3&v2=3','live-payment-flow.js?v=2&v2=3'])
+  for(const file of ['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-pdf.js?v=3&v2=4','live-payment-flow.js?v=2&v2=4'])
     replaceOnce(out,loader,"load('"+file+"')","load('"+file.split('?')[0]+"?v="+releaseTag+"')");
-  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=3','live-checkout-loader.js?v='+releaseTag);
-  replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=3','plan-pdf.js?v='+releaseTag);
+  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=4','live-checkout-loader.js?v='+releaseTag);
+  replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=4','plan-pdf.js?v='+releaseTag);
   replaceOnce(out,'dist/live-recover.html','live-recover.js"','live-recover.js?v='+releaseTag+'"');
   return out;
 }
@@ -157,7 +157,7 @@ export async function verifyStagedPlan(bundle){
   await webFiles(bundle,v2Files,staging);
 }
 const updated=['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html',
-  'index.html','coaching.html','coaching.js?v=11','coaching.css?v=11','app.js?v=coaching','visual-controls.js',
+  'index.html','coaching.html','coaching.js?v=12','coaching.css?v=11','app.js?v=coaching','visual-controls.js',
   'site.js','content/site.json','payment-site.js'];
 export function validBooking(data,mode){
   if(data?.mode!==mode||data.amount!==49900||data.currency!=='INR'||data.duration!==60||
@@ -245,11 +245,11 @@ async function ask(question){
   try{return (await input.question(question)).trim();}
   finally{input.close();}
 }
-// Do not attest to independent review on a build that explicitly discloses its absence.
+// The review gate relies on the pinned generator status, independent of customer-facing copy.
 export function verifyReviewDisclosure(source){
   requireOK(!text(source.get(planner)).includes('NOT PROFESSIONALLY REVIEWED') &&
-    !text(source.get('dist/plan-pdf.js')).includes('No independently qualified trainer'),
-    'Independent review has not taken place. This version is for testing. Resolve the owner review requirement and recheck the disclosures before publishing.');
+    !text(source.get(planner)).includes('const PROFESSIONALLY_REVIEWED=false;'),
+    'Independent review has not taken place. This version is for testing. Resolve the owner review requirement before publishing.');
 }
 async function main(action){
   requireOK(['--check','--open','--upgrade','--pause','--prepare-coaching'].includes(action),'Choose --check, --prepare-coaching, --open, --upgrade or --pause.');
