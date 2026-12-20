@@ -86,7 +86,7 @@
       budget:budgetNote(profile.budget),
       goal:'Choose or skip any suggestion based on your own food preferences and availability.',
       foodSafety:'Wash produce; cook eggs, poultry, fish and legumes properly; refrigerate perishables and reheat safely. Check the ingredients of prepared foods.',
-      warning:'No calorie target, portion amounts, allergy-safe substitutions, or nutrient-adequacy claim is provided. The menus need dietitian review before a paid launch.'
+      warning:'No calorie target, portion amounts, allergy-safe substitutions, or nutrient-adequacy claim is provided.'
     };
   }
   function enrich(rawModel) {

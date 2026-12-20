@@ -7,7 +7,7 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   const productTitle='Personalised Workout Plan & Preference-Based Meal Ideas';
-  const founderNotice='This PDF is generated automatically from your answers using predefined rules. Rhythm Kumar founded and manages Lean Is Law. He has no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content.';
+  const founderNotice='This PDF is generated automatically from your answers using predefined rules. Rhythm Kumar founded and manages Lean Is Law.';
   function mealNotice(w){
     w.title('Preference-Based Meal Suggestions');
     w.notice('These seven days of ideas are optional. Replace, rearrange or disregard any meal. Suggestions reflect food preferences, exclusions, budget, availability and cooking facilities. Check local availability, prices, ingredients and preparation yourself. No allergy safety is guaranteed.');
@@ -308,7 +308,7 @@
     w.y=296;
     w.lines(productTitle,{size:19,bold:true,leading:24,after:10});
     w.notice(founderNotice);
-    w.notice(approved?'Your plan is based on your confirmed answers. It is general exercise and meal guidance, not an individual medical or dietetic assessment.':'Preview for review only. This educational example provides no medical clearance.');
+    w.notice(approved?'Your plan is based on your confirmed answers. It is general exercise and meal guidance, not an individual medical or dietetic assessment.':'This educational preview provides no medical clearance.');
     w.heading('Your starting profile');
     for(const group of model.profileSummary){
       w.enough(70);

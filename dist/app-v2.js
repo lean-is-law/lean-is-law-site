@@ -26,7 +26,7 @@
     if(!['home','gym'].includes(answers.equipment))return '';
     const free=items('freeWeights'),cardio=items('cardioEquipment');
     const none=select('equipmentItems','No confirmed equipment',[['none','Not sure / no confirmed equipment']],true);
-    if(answers.equipment==='gym')return note('Select only equipment actually available. Some specialist equipment may remain unused if the reviewed exercise library does not support it.')+
+    if(answers.equipment==='gym')return note('Select only equipment actually available. Some specialist equipment may remain unused if the exercise library does not support it.')+
       group('free','Free weights and support equipment',select('equipmentItems','Free weights',free,true))+
       group('machines','Resistance machines',select('equipmentItems','Machines',items('machines'),true))+
       group('cardioEquipment','Cardiovascular equipment',select('equipmentItems','Cardio machines',cardio,true))+none;
@@ -155,15 +155,15 @@
     model=V.build(answers);
     if(!V.eligible(model)){error(model.reviewReasons.join(' ')||model.errors.map(e=>e.message).join(' ')||'This profile needs individual review.','');return;}
     if(live){
-      if(!window.LeanPurchaseLive||(!V.PROFESSIONALLY_REVIEWED&&window.LEAN_LIVE_CONFIG?.mode!=='test')){error('V2 checkout is not approved for real purchases.','');return;}
+      if(!window.LeanPurchaseLive||(!V.PROFESSIONALLY_REVIEWED&&window.LEAN_LIVE_CONFIG?.mode!=='test')){error('Checkout is currently unavailable.','');return;}
       document.querySelector('.form-actions').hidden=true;
       $('step-content').innerHTML='<section id="inline-plan"></section>';
       window.LeanPurchaseLive.start($('inline-plan'),structuredClone(answers));
       document.body.classList.add('showing-outline');$('inline-plan').scrollIntoView({block:'start'});return;
     }
     document.querySelector('.form-actions').hidden=true;
-    $('step-content').innerHTML=heading('Your V2 preview is ready.','This fictional plan demonstrates the new questionnaire and PDF format. It is not approved for customer use.')+
-      '<div class="info-box"><strong>No payment taken.</strong> The expanded exercise and meal content needs professional review.</div>'+
+    $('step-content').innerHTML=heading('Your V2 preview is ready.','This fictional plan demonstrates the new questionnaire and PDF format.')+
+      '<div class="info-box"><strong>No payment taken.</strong> This preview is for demonstration only.</div>'+
       '<div class="v2-calendar">'+model.workout.schedule.map(d=>'<div><strong>'+esc(d.day)+'</strong><span>'+esc(d.title)+(d.availableMinutes?' · '+d.availableMinutes+' min':'')+'</span></div>').join('')+'</div>'+
       '<div class="completion-actions"><button class="primary-button" type="button" data-download>Download preview PDF</button><button class="secondary-button" type="button" data-back-review>Review answers</button></div>';
     $('question-title').focus({preventScroll:true});

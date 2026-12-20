@@ -174,7 +174,7 @@
     const back=q(current.target,'#back-to-profile');if(back)back.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
-      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true,acknowledgement:'P01'});
+      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true,acknowledgement:'P02'});
       if(session!==current)return;
       if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
@@ -275,8 +275,8 @@
       'I am aged 18–64 and in India. I consent to Lean is Law using my answers and email to check eligibility, prepare and deliver my plan, and support my order. I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
       '<a href="/refund-policy.html" target="_blank" rel="noopener">Refund Policy</a>.</label>'+
-      '<p><strong>Before you pay</strong> Rhythm Kumar has no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content. Your workout and optional meal ideas come from predefined rules. This PDF provides general education, not medical advice, a prescribed diet or guaranteed results.</p>'+
-      '<label style="display:block;margin:16px 0"><input type="checkbox" autocomplete="off" required data-pay-ack> I understand the founder’s qualifications, the lack of independent review and the limits of this automatic educational PDF. I accept the <a href="/terms.html#scope" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</label>'+
+      '<p><strong>Before you pay</strong> Your workout and optional meal ideas come from predefined rules. This PDF provides general education, not medical advice, a prescribed diet or guaranteed results.</p>'+
+      '<label style="display:block;margin:16px 0"><input type="checkbox" autocomplete="off" required data-pay-ack> I understand how my PDF is generated, that the meal ideas are optional and that the plan is for general education. I accept the <a href="/terms.html#scope" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</label>'+
       '<div data-pay-turnstile></div>'+
       '<button class="primary-button" type="button" disabled data-pay-pay>Pay ₹99 securely</button>':
       '<p>This profile needs individual review. No payment can be started for it.</p>')+

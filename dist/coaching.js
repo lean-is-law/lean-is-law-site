@@ -234,7 +234,7 @@
     const email=$('email').value.trim();
     try{
       order=await api('orders',{slot,email,answers:[...new FormData($('quiz')).values()],
-        consent:$('consent').checked,acknowledgement:'C01',turnstileToken:token});
+        consent:$('consent').checked,acknowledgement:'C02',turnstileToken:token});
       if(order.slot!==slot||order.amount!==49900||order.currency!=='INR'||!order.order_id||
         !order.razorpay_key_id.startsWith('rzp_'+site.mode+'_'))throw Error();
       syncClock(order);

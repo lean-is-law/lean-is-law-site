@@ -128,7 +128,7 @@
   }
 
   function base(profile, errors) {
-    return {status:'invalid',rulesVersion,profile,title:'Check the questionnaire first.',summary:'Some answers need correcting before a draft can be built.',facts:[],decisions:[],coverage:[],training:{status:'not-built',availableDays:0,plannedDays:0,minutes:0,layout:'',description:'',notice:''},sessions:[],food:{status:'not-built',meals:[],notice:''},habit:null,notices:['This is a draft planning structure. Exercise choices, progression, food portions and suitability still need review before a paid service launches.'],reviewReasons:[],errors};
+    return {status:'invalid',rulesVersion,profile,title:'Check the questionnaire first.',summary:'Some answers need correcting before a draft can be built.',facts:[],decisions:[],coverage:[],training:{status:'not-built',availableDays:0,plannedDays:0,minutes:0,layout:'',description:'',notice:''},sessions:[],food:{status:'not-built',meals:[],notice:''},habit:null,notices:['This is a draft planning structure. Check each movement against your abilities. Meal ideas are optional.'],reviewReasons:[],errors};
   }
   const decision = (id,title,body,fields) => ({id,title,body,fields});
   function build(input) {
