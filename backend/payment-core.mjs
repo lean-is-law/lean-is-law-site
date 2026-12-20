@@ -80,6 +80,10 @@ export function minimalSavedPlan(model) {
     details:model.details
   };
 }
-export function createCheckoutReceipt(cryptoAPI=globalThis.crypto) {
-  return 'lil_'+cryptoAPI.randomUUID().replaceAll('-','');
+// Preserve the complete random suffix. New receipts identify the accepted
+// wording beside the existing server-side order time. No answers go to Razorpay.
+export const PDF_ACK='P01', SESSION_ACK='C01';
+export function createCheckoutReceipt(cryptoAPI=globalThis.crypto,version=null) {
+  if(version!==null&&version!==PDF_ACK&&version!==SESSION_ACK)throw Error('Unknown receipt version');
+  return 'lil_'+(version?version+'_':'')+cryptoAPI.randomUUID().replaceAll('-','');
 }

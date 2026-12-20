@@ -6,6 +6,13 @@
   else root.LeanPlanPDF=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
+  const productTitle='Personalised Workout Plan & Preference-Based Meal Ideas';
+  const founderNotice='This PDF is generated automatically from your answers using predefined rules. Rhythm Kumar founded and manages Lean Is Law. He has no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content.';
+  function mealNotice(w){
+    w.title('Preference-Based Meal Suggestions');
+    w.notice('These seven days of ideas are optional. Replace, rearrange or disregard any meal. Suggestions reflect food preferences, exclusions, budget, availability and cooking facilities. Check local availability, prices, ingredients and preparation yourself. No allergy safety is guaranteed.');
+    w.lines('This is not a prescribed diet and does not guarantee nutritional adequacy. We do not calculate your calorie, protein, macronutrient or medical nutrition requirements. Your height, weight, BMI and fitness goals do not determine these suggestions. There are no calorie deficits, nutrient targets or prescribed portions.',{size:10,leading:14,after:12});
+  }
   const W=595.28,H=841.89,M=45,END=785;
   const black=[31,29,30],red=[207,43,63],gray=[100,94,96],pale=[245,240,241],white=[255,255,255],line=[224,218,220];
   const clean=value=>String(value==null?'':value)
@@ -168,7 +175,8 @@
     w.box(M+23,230,65,4,red);
     w.text(approved?'LEAN IS LAW / PERSONALISED PLAN':'LEAN IS LAW / PLAN PREVIEW',M+23,246,10,white,true);
     w.y=315;
-    w.lines('Built around your answers',{size:22,bold:true,leading:27,after:15});
+    w.lines(productTitle,{size:19,bold:true,leading:24,after:12});
+    w.notice(founderNotice);
     w.notice('Your plan is based on the answers you supplied. Seek professional help for injuries, pain or medical concerns.');
     w.heading('Your starting profile');
     [
@@ -237,7 +245,7 @@
     }
     w.page();
     w.heading('05 / Seven days of meal ideas');
-    w.notice('Illustrative choices only, not meal portions, calorie targets, allergy clearance or checked local prices.');
+    mealNotice(w);
     model.food.days.forEach(day=>{
       w.enough(100);
       w.title(day.day.toUpperCase());
@@ -257,7 +265,7 @@
         ['Variety',d.variety],['Protein-containing foods',d.protein],
         ['Shopping basics',d.staples],['Possible swaps',d.swaps],
         ['Preparation approach',d.prep],['Budget assumptions',d.budget],
-        ['Eating and your goal',d.goal],['Food safety',d.foodSafety]
+        ['Your choice','Use only the ideas that work for you.'],['Food safety',d.foodSafety]
       ].forEach(pair=>{
         w.enough(52);w.title(pair[0]);
         w.lines(pair[1],{size:9.7,leading:14,after:10});
@@ -296,10 +304,11 @@
     w.text('YOUR WEEK.',M+23,113,35,white,true);
     w.text('YOUR ROUTINE.',M+23,160,31,white,true);
     w.box(M+23,219,67,4,red);
-    w.text('LEAN IS LAW / '+(approved?'PERSONALISED FITNESS PLAN':'V2 DEVELOPMENT PREVIEW'),M+23,237,9.5,white,true);
+    w.text('LEAN IS LAW / '+(approved?'PERSONALISED WORKOUT PLAN':'V2 DEVELOPMENT PREVIEW'),M+23,237,9.5,white,true);
     w.y=296;
-    w.lines('Workouts, meals and your schedule',{size:21,bold:true,leading:27,after:10});
-    w.notice(approved?'Your plan is based on your confirmed answers. It is general exercise and meal guidance, not an individual medical or dietetic assessment.':'FOR REVIEW ONLY. Fictional profile. The expanded workouts and meal ideas have not yet been professionally approved. No purchase or medical clearance is implied.');
+    w.lines(productTitle,{size:19,bold:true,leading:24,after:10});
+    w.notice(founderNotice);
+    w.notice(approved?'Your plan is based on your confirmed answers. It is general exercise and meal guidance, not an individual medical or dietetic assessment.':'Preview for review only. This educational example provides no medical clearance.');
     w.heading('Your starting profile');
     for(const group of model.profileSummary){
       w.enough(70);
@@ -346,9 +355,12 @@
     w.lines(model.habit.dailyContext,{size:10,leading:14,after:7});
     for(const action of model.habit.actions)w.lines('- '+action,{size:10,leading:14,after:8});
     w.page();w.heading('04 / Seven days of meal ideas');
+    mealNotice(w);
     w.notice(model.food.guidance);
-    for(const [dayIndex,d] of model.food.days.entries()){
-      w.continuation=null;if(dayIndex>0)w.page();
+    w.title('Ingredient reference');
+    w.lines(list(model.food.shopping),{size:10,leading:14,after:13});
+    for(const d of model.food.days){
+      w.continuation=null;w.page();
       w.heading(d.day+' / Meal ideas');w.continuation=d.day.toUpperCase()+' / MEAL IDEAS CONTINUED';
       for(const [slot,m] of Object.entries(d.meals)){
         w.enough(75);
@@ -366,9 +378,7 @@
       w.enough(80);w.lines(m.name,{size:10.7,bold:true,leading:14,after:4});
       w.lines('Ingredients: '+list(m.ingredients)+'. '+m.method,{size:9.3,leading:13,after:10});
     }
-    w.title('Ingredient reference');
-    w.lines(list(model.food.shopping),{size:10,leading:14,after:13});
-    w.notice(model.details.foodGuidance.warning);
+    w.notice('Check ingredients and preparation. Speak with a qualified professional about medical needs, allergies or individual dietary requirements.');
     if(approved)w.lines('For help with your verified purchase, see the support and refund information on the Lean Is Law website.',{size:9.7,leading:13});
     return w.bytes();
   }

@@ -13,7 +13,7 @@ window.LeanLaunchReady=(async function(){
     const price=document.querySelector('[data-pricing-checkout]');
     if(price)price.hidden=false;
     const info=document.querySelector('.preview-bar');
-    if(info)info.textContent=site.mode==='test'?'TEST MODE: no real money':'Workout & nutrition PDF · ₹99   /   1-on-1 coaching · ₹499';
+    if(info)info.textContent=site.mode==='test'?'TEST MODE: no real money':'Workout PDF & optional meal ideas · ₹99   /   1-on-1 coaching · ₹499';
     const availability=document.querySelector('[data-checkout-availability]');
     if(availability)availability.hidden=true;
     const offer=document.querySelector('.offer-note');

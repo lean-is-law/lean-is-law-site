@@ -80,3 +80,5 @@
 
 /* Content editor: preserve the exact typography of the original price. */
 .price .price-amount{font:inherit;letter-spacing:inherit;display:inline;font-weight:inherit}.hero-description{white-space:pre-line}
+
+.founder-note{display:grid;grid-template-columns:1fr 2fr;gap:24px;padding:clamp(20px,3vw,36px);margin:0 0 28px;background:#faf6f4;border-left:4px solid #c5233b;color:#211e1d}.founder-note h3{font-size:clamp(23px,3vw,32px);margin:8px 0}.founder-note p{margin:0 0 12px;line-height:1.55}.founder-note p:last-child{margin:0}.founder-note a{text-decoration:underline;color:#a5152d}@media(max-width:700px){.founder-note{grid-template-columns:1fr;gap:12px}}

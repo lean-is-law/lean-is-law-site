@@ -149,10 +149,11 @@
     if(pay)pay.disabled=true;
     say('Payment verified and one final plan saved. Keep your private recovery code.');
   }
+  function acknowledged(target){return q(target,'[data-pay-consent]')?.checked===true&&q(target,'[data-pay-ack]')?.checked===true;}
   async function pay(current){
     if(session!==current||current.busy||current.plan||current.receipt)return;
-    if(!q(current.target,'[data-pay-consent]')?.checked){
-      say('Read and accept the Terms, Privacy Policy and Refund Policy before paying.');
+    if(!acknowledged(current.target)){
+      say('Read the service limits and tick both boxes before paying.');
       return;
     }
     const email=q(current.target,'[data-pay-email]')?.value?.trim().toLowerCase()||'';
@@ -173,25 +174,26 @@
     const back=q(current.target,'#back-to-profile');if(back)back.disabled=true;
     try{
       say('Creating a secure ₹99 order on the server…');
-      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true});
+      const order=await api('/api/orders',{answers:current.answers,email:current.email,turnstileToken:token,consent:true,acknowledgement:'P01'});
       if(session!==current)return;
       if(!order.razorpay_key_id?.startsWith(cfg.mode==='test'?'rzp_test_':'rzp_live_')||
         order.amount!==9900||order.currency!=='INR')
         throw Error('Checkout could not confirm the correct amount');
       orderSaved=true;
+      if(!acknowledged(current.target))throw Error('consent_required');
       const checkout=new window.Razorpay({
         key:order.razorpay_key_id,
         order_id:order.order_id,
         amount:order.amount,
         currency:order.currency,
         name:'Lean is Law',
-        description:'One personalised workout and nutrition plan',
+        description:'Personalised Workout Plan & Preference-Based Meal Ideas',
         prefill:{email:current.email},
         theme:{color:'#e42d48'},
         handler:response=>paid(current,response),
         modal:{ondismiss:()=>{
           if(session===current&&!current.receipt&&!current.plan){
-            current.busy=false;if(btn)btn.disabled=false;
+            current.busy=false;if(btn)btn.disabled=!acknowledged(current.target);
             if(back)back.disabled=false;
             window.turnstile?.reset?.(current.widgetId);
             say('Checkout closed. If you were charged, check your email or contact support before trying again.');
@@ -207,9 +209,10 @@
       say(cfg.mode==='test'?'Razorpay test checkout opened. Use a test payment method.':'Secure Razorpay checkout opened. Check the amount before paying.');
     }catch(error){
       if(session===current){
-        current.busy=false;if(btn)btn.disabled=false;
+        current.busy=false;if(btn)btn.disabled=!acknowledged(current.target);
         if(back)back.disabled=false;
         window.turnstile?.reset?.(current.widgetId);
+        if(error.message==='consent_required'){say('Refresh this page to read and accept the current terms.');return;}
         if(error.message==='use_configured_test_inbox'){say('Use the owner’s configured test inbox for both email fields.');return;}
         if(cfg.mode==='test'){
           const reason=orderSaved?'checkout_window_failed':error?.message;
@@ -251,7 +254,7 @@
     target.innerHTML='<div class="v1-layout">'+
       '<div class="v1-hero"><p class="v1-kicker">LEAN IS LAW / SECURE PAYMENT</p>'+
       '<h2 tabindex="-1" data-outline-heading>Your plan, after one verified purchase.</h2>'+
-      '<p>₹99 once for one workout and meal plan PDF. No subscription. Check your answers now. A different plan requires a new purchase.</p></div>'+
+      '<p>Personalised Workout Plan &amp; Preference-Based Meal Ideas · ₹99 once. No subscription. Check your answers now. A different plan requires a new purchase.</p></div>'+
       '<section class="v1-part"><h3>Your checkout details</h3>'+
       '<div class="v1-facts"><span><strong>Goal:</strong> '+safe(goal)+'</span>'+
       '<span><strong>Equipment:</strong> '+safe(setup)+'</span>'+
@@ -268,12 +271,14 @@
       '<p>Your purchased PDF will be emailed here as an attachment after verified payment. '+
       'Make sure this inbox belongs to you. We will also show your download immediately. No marketing emails.</p>'+
       '<p>Starting checkout sends your answers and email to Lean is Law. If you do not pay, the draft is scheduled for deletion after seven days. Your email, order reference and a digital fingerprint of your answers remain for payment checks and support.</p>'+
-      '<label style="display:block;margin:20px 0"><input type="checkbox" autocomplete="off" data-pay-consent> '+
+      '<label style="display:block;margin:20px 0"><input type="checkbox" autocomplete="off" required data-pay-consent> '+
       'I am aged 18–64 and in India. I consent to Lean is Law using my answers and email to check eligibility, prepare and deliver my plan, and support my order. I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a>, '+
       '<a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and '+
       '<a href="/refund-policy.html" target="_blank" rel="noopener">Refund Policy</a>.</label>'+
+      '<p><strong>Before you pay</strong> Rhythm Kumar has no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content. Your workout and optional meal ideas come from predefined rules. This PDF provides general education, not medical advice, a prescribed diet or guaranteed results.</p>'+
+      '<label style="display:block;margin:16px 0"><input type="checkbox" autocomplete="off" required data-pay-ack> I understand the founder’s qualifications, the lack of independent review and the limits of this automatic educational PDF. I accept the <a href="/terms.html#scope" target="_blank" rel="noopener">Terms &amp; Conditions</a>.</label>'+
       '<div data-pay-turnstile></div>'+
-      '<button class="primary-button" type="button" data-pay-pay>Pay ₹99 securely</button>':
+      '<button class="primary-button" type="button" disabled data-pay-pay>Pay ₹99 securely</button>':
       '<p>This profile needs individual review. No payment can be started for it.</p>')+
       '<p role="status" aria-live="polite" data-pay-status>'+
         (eligible?'Verification is loading.':'No payment started.')+'</p>'+
@@ -293,6 +298,9 @@
       '<p><a href="/live-recover.html">Recover this plan later</a> using your saved code.</p></section>'+
       '<button type="button" id="back-to-profile" class="secondary-button">Back to answers</button>'+
       '</div>';
+    const refreshPay=()=>{const b=q(target,'[data-pay-pay]');if(b)b.disabled=current.busy||!acknowledged(target);};
+    for(const key of ['[data-pay-consent]','[data-pay-ack]'])q(target,key)?.addEventListener?.('change',refreshPay);
+    refreshPay();
     q(target,'[data-pay-pay]')?.addEventListener('click',()=>pay(current));
     q(target,'#back-to-profile')?.addEventListener('click',()=>{
       if(session===current&&!current.busy&&!current.receipt)clearCheckout();

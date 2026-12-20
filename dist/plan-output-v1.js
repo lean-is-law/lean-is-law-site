@@ -140,7 +140,7 @@
       const reasons=(model.legacy && model.legacy.reviewReasons) || [];
       return root+
         '<section class="v1-part"><h3>This profile needs an individual review</h3>'+
-        '<p>This test engine does not automatically issue a workout or meal plan for this profile.</p>'+
+        '<p>This test engine does not automatically issue a workout plan or meal ideas for this profile.</p>'+
         reasons.map(r=>article(r.title,r.body)).join('')+'</section>'+
         '<p class="v1-subtle">No review request is sent or stored. The website cannot currently fulfil a paid order for this profile.</p>'+
         actions+'</div>';

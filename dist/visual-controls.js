@@ -65,7 +65,7 @@
     // Optional images in the three benefits cards; absent images preserve the original icons.
     const features = [...document.querySelectorAll('#the-plan .feature')];
     const imageKeys = ['benefits_training_image', 'benefits_food_image', 'benefits_reason_image'];
-    const imageDescriptions = ['Training', 'Nutrition', 'Personalised plan'];
+    const imageDescriptions = ['Training', 'Meal ideas', 'Personalised plan'];
     features.forEach((feature, index) => {
       const imagePath = design[imageKeys[index]];
       if (!safeImage(imagePath)) return;

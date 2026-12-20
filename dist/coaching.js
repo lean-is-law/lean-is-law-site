@@ -156,10 +156,12 @@
   $('change').onclick=()=>secondPart?showPart(false):load();
   $('edit').onclick=()=>load();
   $('back').onclick=()=>showPart(true);
+  const acknowledged=()=>$('consent').checked===true&&$('acknowledgement').checked===true;
+  $('consent').onchange=$('acknowledgement').onchange=()=>lock(busy);
   function lock(value){
     busy=value;
-    for(const k of ['back','edit','email','consent'])$(k).disabled=value;
-    $('pay').disabled=value||!token||!slot||!open(slot);
+    for(const k of ['back','edit','email','consent','acknowledgement'])$(k).disabled=value;
+    $('pay').disabled=value||!acknowledged()||!token||!slot||!open(slot);
   }
   function script(url){
     return new Promise((resolve,reject)=>{
@@ -192,6 +194,7 @@
       answer.textContent=value;
       return [prompt,answer];
     }));
+    $('acknowledgement').checked=$('consent').checked=false;
     show(2);$('chosen').textContent=label(slot);
     $('deadline').textContent='Confirm payment before '+label(slot-notice)+'.';
     ready();
@@ -226,11 +229,12 @@
     e.preventDefault();
     if(!token||busy||!slot||payment)return;
     if(!open(slot))return load(closed);
+    if(!acknowledged())return tell('Read the service limits and tick both boxes before paying.');
     lock(true);tell('Reserving your hour…');
     const email=$('email').value.trim();
     try{
       order=await api('orders',{slot,email,answers:[...new FormData($('quiz')).values()],
-        consent:$('consent').checked,turnstileToken:token});
+        consent:$('consent').checked,acknowledgement:'C01',turnstileToken:token});
       if(order.slot!==slot||order.amount!==49900||order.currency!=='INR'||!order.order_id||
         !order.razorpay_key_id.startsWith('rzp_'+site.mode+'_'))throw Error();
       syncClock(order);
@@ -241,7 +245,7 @@
       }
       const checkout=new window.Razorpay({
         key:order.razorpay_key_id,order_id:order.order_id,amount:49900,currency:'INR',
-        name:'Lean is Law',description:'Private coaching · '+label(slot),timeout,
+        name:'Lean is Law',description:'Private educational session with Rhythm · '+label(slot),timeout,
         prefill:{email},theme:{color:'#cf2034'},
         handler:value=>{payment=value;verify();},
         modal:{ondismiss:()=>{
@@ -257,7 +261,7 @@
       token='';lock(false);
       if(err.message==='booking_closed'||!open(slot))return load(closed);
       if(['slot_taken','invalid_booking'].includes(err.message))return load('That time is no longer available. Please choose another hour.');
-      const reasons={test_inbox:'Only therealaarkay@gmail.com can receive test bookings. Enter that address and try again.',too_many_attempts:'Too many attempts. Please try later.'};
+      const reasons={consent_required:'Refresh this page to read and accept the current terms.',test_inbox:'Only therealaarkay@gmail.com can receive test bookings. Enter that address and try again.',too_many_attempts:'Too many attempts. Please try later.'};
       tell(reasons[err.message]||'Could not open checkout. If charged, email support before trying again.',ready);
     }
   };

@@ -71,8 +71,8 @@ function doPost(e) {
     var blob=Utilities.newBlob(bytes,'application/pdf',msg.filename);
     MailApp.sendEmail({
       to:msg.email,
-      subject:(msg.mode==='test'?'[TEST] ':'')+'Your Lean is Law personalised PDF plan',
-      body:'Your ₹99 Lean is Law personalised plan is attached. You may save or print this PDF for your personal use.\n\nIf you need assistance, email therealaarkay@gmail.com and include your order reference: '+msg.order_id+'\n\nDo not reply with passwords, OTPs, private recovery codes or bank information.',
+      subject:(msg.mode==='test'?'[TEST] ':'')+'Your Personalised Workout Plan & Preference-Based Meal Ideas',
+      body:'Your ₹99 Personalised Workout Plan & Preference-Based Meal Ideas PDF is attached.\n\nThe website automatically generates your PDF using predefined rules and your answers. No one reviews your individual PDF before delivery.\n\nPreference-Based Meal Suggestions: The seven days of meal ideas are optional. You can replace, rearrange or skip any meal. They do not prescribe a diet or guarantee nutritional adequacy. We do not calculate individual calorie, protein, macronutrient or medical nutrition requirements. Food choices, budget, availability and cooking facilities guide the suggestions. Check actual ingredients and availability.\n\nRhythm Kumar founded and manages Lean Is Law. He has no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content. This is general education. Results vary.\n\nYou may save or print this PDF for your personal use.\n\nIf you need assistance, email therealaarkay@gmail.com and include your order reference: '+msg.order_id+'\n\nDo not reply with passwords, OTPs, private recovery codes or bank information.',
       name:'Lean is Law',
       replyTo:'therealaarkay@gmail.com',
       attachments:[blob]
@@ -155,7 +155,7 @@ function sessionMail_(m,props){
     try{meeting=meeting_(m,id);}catch(_){return reply_({ok:false,error:'calendar_error'});}
     if(meeting.error)return reply_({ok:false,error:meeting.error});
     title+='Your 1-on-1 is confirmed';
-    text='Join your private coaching session on Google Meet\n'+meeting.link;
+    text='Join your private coaching session on Google Meet\n'+meeting.link+'\n\nRhythm Kumar will discuss your habits and routine in this 60-minute educational session (₹499). He holds no formal personal training or nutrition certifications. No independently qualified trainer, dietitian or nutritionist has reviewed the content. The session excludes medical treatment, rehabilitation, clinical nutrition therapy and prescribed diets. Results vary.';
     var labels=['Goal','Experience','Training frequency','Training location','Focus'];
     extra='\n\n'+m.answers.map(function(a,i){return labels[i]+' — '+a;}).join('\n');
   }else if(m.state==='review'){
