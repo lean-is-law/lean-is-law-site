@@ -223,10 +223,7 @@
       '<p class="v1-subtle">To download it later, open <a href="/sandbox-recover">Recover saved test PDF</a> and paste your code. Recovery does not create a second plan or charge again.</p>'+
       '</div><p class="v1-subtle">Only the authenticated server-saved plan is downloadable. '+
       'The code is not stored by this browser and must be retained privately if you want access after refreshing.</p></section>'+
-      '<section class="v1-part v1-boundary"><h3>Before any real launch</h3>'+
-      '<p>Complete independent trainer and dietitian review, live-payment safeguards, '+
-      'refund/dispute processing, and a secure way to recover a purchase. '+
-      'The original website still offers an unreviewed free demonstration PDF.</p></section>'+
+      '<section class="v1-part v1-boundary"><h3>Test purchase</h3><p>This checkout is for testing only. No real payment was taken.</p></section>'+
       '<button type="button" class="secondary-button" id="back-to-profile">Back to my answers</button>'+
       '</div>';
     const pay=$(target,'[data-stage-pay]');

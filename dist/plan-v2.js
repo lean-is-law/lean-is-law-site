@@ -167,9 +167,9 @@
     for(const m of compatible){if(!unique.some(x=>x.name===m.name)){unique.push(m);if(unique.length===4)break;}}
     const swaps=unique.map(m=>({name:m.name,ingredients:m.ingredients.map(id=>C.ingredients[id].name),ingredientIds:[...m.ingredients],method:m.method,facilities:m.facilities,minutes:m.minutes}));
     return {status:'example',days,swaps,shopping:[...actual].map(id=>C.ingredients[id].name).sort(),
-      guidance:'Meal ideas only, not a prescribed diet. '+(p.mealSource==='prepared'?'Look for these combinations at your mess, canteen or food service; confirm actual ingredients and availability. ':p.mealSource==='family'?'Discuss these ideas with the person preparing your meals; confirm actual ingredients and facilities. ':'Check the preparation notes, facilities and ingredients; ready-cooked components must be obtained or safely prepared in advance. ')+
+      guidance:(p.mealSource==='prepared'?'Look for these combinations at your mess, canteen or food service; confirm actual ingredients and availability. ':p.mealSource==='family'?'Discuss these ideas with the person preparing your meals; confirm actual ingredients and facilities. ':'Check the preparation notes, facilities and ingredients; ready-cooked components must be obtained or safely prepared in advance. ')+
       (p.budget==null?'No daily food budget was entered. ':lowBudget?'Value-oriented staples are prioritised; no food amount is reduced to meet the budget. ':'Budget is a preference, not a priced shopping list. ')+
-      'Actual prices, preparation time and availability vary. No calorie targets, serving limits, weight targets, allergy clearance or nutritional-adequacy claim.'};
+      'Actual prices, preparation time and availability vary.'};
   }
   function build(raw){
     const {profile:p,errors}=S.normalize(raw);
@@ -181,7 +181,10 @@
     if(p.limitations!=='none')model.reviewReasons.push('Your health or exercise concern needs individual professional guidance before a standard plan.');
     if(p.allergyStatus!=='none')model.reviewReasons.push('Food-related health concerns need professional review before a standard automated plan.');
     if(model.reviewReasons.length){model.status='review';return model;}
-    model.workout=training(p);model.food=food(p);
+    model.workout=training(p);
+    // Only practical meal inputs cross this boundary. Suitability checks run first.
+    const {foods,exclusions,otherExclusion,staple,mealSource,facilities,prep,budget}=p;
+    model.food=food({foods,exclusions,otherExclusion,staple,mealSource,facilities,prep,budget});
     model.reviewReasons.push(...(model.workout.reasons||[]),...(model.food.reasons||[]));
     if(model.reviewReasons.length){model.status='review';model.workout={status:'review',schedule:[]};model.food={status:'review',days:[]};return model;}
     model.status='draft';
@@ -198,7 +201,7 @@
     model.habit={dailyContext:S.label('movement',p.movement)+'; '+S.label('effort',p.effort)+'. '+(p.movement==='seated'?'Consider comfortable movement breaks during your normal day. ':p.movement==='standing'?'Account for time already spent on your feet when planning rest. ':'Work with your normal movement pattern. ')+(p.existing==='yes'?'Existing activities count toward weekly commitments.':'No existing activities disclosed.'),
       actions:[actions[p.obstacle],'Plan around your actual schedule. Rest or end a session early if needed; do not compensate by doubling the next session.']};
     model.details.exerciseGuidance={startingLevel:S.label('experience',p.experience)+'. Only use movements you understand and can perform comfortably.',effort:'Use controllable effort. Stop for pain, dizziness, chest discomfort or unusual symptoms and seek appropriate guidance.',progress:'Begin with familiar technique and manageable resistance. A qualified trainer should confirm form, load, progression and recovery. No lifting weight is prescribed from your body weight or available dumbbells.'};
-    model.details.foodGuidance={warning:'No calorie targets, prescribed portions, weight goals or allergy-safe guarantees. Check ingredients and safe preparation. The expanded menu needs dietitian review.'};
+    model.details.foodGuidance={warning:'No calorie targets, prescribed portions, weight goals or allergy-safe guarantees. Check ingredients and safe preparation.'};
     return model;
   }
   function eligible(model){return model?.rulesVersion===version&&model.status==='draft'&&model.workout?.status==='example'&&model.food?.status==='example'&&model.workout.schedule.length===7&&model.food.days.length===7&&model.reviewReasons?.length===0;}

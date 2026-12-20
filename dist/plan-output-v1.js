@@ -120,7 +120,7 @@
       '<p>These examples are generated automatically from the choices you just made—not from a paid AI service.</p>'+
       '</div>'+
       '<div class="v1-caution"><strong>Development preview — not the paid product.</strong> '+
-      'Exercises, technique, progression, meal portions, nutritional adequacy and suitability need expert review. '+
+      'Choose movements within your abilities and check ingredients before using any meal idea. '+
       'Your answers are held only on this page, not saved to an account.</div>';
     const canPDF=!!(window.LeanPlanPDF && window.LeanPlanPDF.eligible(model));
     const actions='<div class="v1-actions">'+
@@ -140,7 +140,7 @@
       const reasons=(model.legacy && model.legacy.reviewReasons) || [];
       return root+
         '<section class="v1-part"><h3>This profile needs an individual review</h3>'+
-        '<p>This test engine does not automatically issue a workout or meal plan for this profile.</p>'+
+        '<p>This test engine does not automatically issue a workout plan or meal ideas for this profile.</p>'+
         reasons.map(r=>article(r.title,r.body)).join('')+'</section>'+
         '<p class="v1-subtle">No review request is sent or stored. The website cannot currently fulfil a paid order for this profile.</p>'+
         actions+'</div>';
@@ -163,9 +163,9 @@
         '<button type="button" class="secondary-button" id="back-to-profile">Back to my answers</button></div>';
     }
     return root+summary+workoutMarkup(model)+foodMarkup(model)+supportingMarkup(model)+habitsMarkup(model)+
-      '<section class="v1-part v1-boundary"><h3>Before this can be sold</h3>'+
+      '<section class="v1-part v1-boundary"><h3>How to use this preview</h3>'+
       '<p>This prototype does not interpret health conditions, recommend calorie targets or meal portions, confirm food prices, or enforce paid single-use access. '+
-      'Height and weight are recorded but not used to invent nutrition calculations. It requires independent exercise and dietetic review before customer launch.</p></section>'+
+      'Height and weight do not determine meal suggestions.</p></section>'+
       actions+'</div>';
   }
 

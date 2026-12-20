@@ -68,12 +68,7 @@
     '40':'Allow time to prepare, cook and store ingredients safely; recipes may still take longer.',
     flexible:'Choose a preparation approach you can sustain; safe cooking and storage matter more than a timer.'
   };
-  const goalMeals={
-    muscle:'Include varied protein-containing foods through the day, but do not assume a fixed protein requirement from these answers.',
-    strength:'Build meals around adequate, varied food choices that support regular activity; no precise nutrient target is calculated.',
-    fitness:'Aim for diverse, regular meals without unnecessary restrictions or rigid timing.',
-    weight:'Food examples are not a weight-loss diet; this generator does not prescribe calorie deficits or target body weight.'
-  };
+
   function budgetNote(budget) {
     if (budget===null || budget===undefined) return 'No daily food budget entered. Meal examples are not priced.';
     if (budget<200) return 'Lower-budget staples were prioritised, but costs vary by city, season and serving size; no price guarantee.';
@@ -89,9 +84,9 @@
       swaps:foodSources[profile.diet].swaps,
       prep:cooking[profile.prep] || cooking.flexible,
       budget:budgetNote(profile.budget),
-      goal:goalMeals[profile.goal],
+      goal:'Choose or skip any suggestion based on your own food preferences and availability.',
       foodSafety:'Wash produce; cook eggs, poultry, fish and legumes properly; refrigerate perishables and reheat safely. Check the ingredients of prepared foods.',
-      warning:'No calorie target, portion amounts, allergy-safe substitutions, or nutrient-adequacy claim is provided. The menus need dietitian review before a paid launch.'
+      warning:'No calorie target, portion amounts, allergy-safe substitutions, or nutrient-adequacy claim is provided.'
     };
   }
   function enrich(rawModel) {
@@ -101,7 +96,7 @@
       version,
       reviewStatus:'NOT PROFESSIONALLY REVIEWED',
       suitableForSale:false,
-      boundaries:'Demo only. Not individual medical advice, not dietetic assessment, not an allergy-safe meal plan.',
+      boundaries:'Demo only. Not individual medical advice, not dietetic assessment, no guarantee of allergy safety.',
       exerciseGuidance:null,
       foodGuidance:null,
       weeks:[]

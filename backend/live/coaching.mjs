@@ -1,4 +1,4 @@
-import {apiId,createCheckoutReceipt,safeSignature,verifyCheckoutSignature} from '../payment-core.mjs';
+import {SESSION_ACK,apiId,createCheckoutReceipt,safeSignature,verifyCheckoutSignature} from '../payment-core.mjs';
 import {validCustomerEmail,mailReady,sendSignedMessage,deliveryReason} from './email-delivery.mjs';
 
 const HOUR=3600000, DAY=24*HOUR, IST=5.5*HOUR, PRICE=49900, HOLD=12*60000;
@@ -141,12 +141,13 @@ export async function coachingRequest(ctx,path,request,io){
   if(path!=='/api/coaching/orders'||request.method!=='POST')return no(404,'not_found');
   const input=await body(),slot=input?.slot,answers=input?.answers;
   const email=typeof input?.email==='string'?input.email.toLowerCase().trim():'';
-  if(input?.consent!==true||!validCustomerEmail(email)||!times(now).includes(slot)||
+  if(input?.consent!==true||input.acknowledgement!==SESSION_ACK)return no(400,'consent_required');
+  if(!validCustomerEmail(email)||!times(now).includes(slot)||
     !validAnswers(answers))return no(400,'invalid_booking');
   if(mode==='test'&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'test_inbox');
   if(!await allow())return no(429,'too_many_attempts');
   if(!await challenge(input.turnstileToken))return no(403,'verify_again');
-  const receipt=createCheckoutReceipt(cryptoAPI);
+  const receipt=createCheckoutReceipt(cryptoAPI,SESSION_ACK);
   await expire(db,clock());
   const created=clock(),expires=Math.min(created+HOLD,slot-DAY);
   if(!bookingOpen(slot,created))return no(409,'booking_closed');

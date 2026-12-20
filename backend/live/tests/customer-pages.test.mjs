@@ -11,7 +11,7 @@ for(const path of pages) {
   assert(html.includes('<main'),path+' needs main');
   assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
   assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
-  const revision=path==='contact.html'?17:18;
+  const revision=path==='contact.html'?17:20;
   assert(html.includes('Updated '+revision+' December 2026'),path+' missing revision date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');
@@ -25,6 +25,18 @@ for(const path of ['index.html','start.html','coaching.html','live-checkout.html
   assert(!html.includes('Terms (draft)'));
   assert(!html.includes('Refunds (draft)'));
 }
+for(const path of [...pages,'index.html','coaching.html','live-checkout.html','start.html','live-payment-flow.js','app-v2.js','live-checkout-loader.js','plan-output-v1.js','staging-checkout.js']){
+  assert.doesNotMatch(file(path),/certifications?|founder.{0,3} qualifications|founder disclosure|lack of independent review|no independently qualified|no one reviews|awaiting review|reviewed exercise library|unreviewed free|needs professional review|holds no formal/i,path);
+}
+for(const path of ['terms.html','pricing.html','index.html']){
+  const copy=file(path);
+  assert(copy.includes('6.5 years of personal fitness experience'),path);
+  assert(copy.includes('predefined rules')&&copy.includes('clinical nutrition therapy'),path);
+}
+assert(file('terms.html').includes('Version 2'));
+assert(file('privacy.html').includes('version of the service acknowledgement'));
+assert(file('coaching.html').includes('I understand what this one-hour educational session covers and its limits.'));
+assert(file('live-payment-flow.js').includes('I understand how my PDF is generated'));
 const contact=file('contact.html');
 assert(contact.includes(support));
 assert(contact.includes('tel:+918168532312'));

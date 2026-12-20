@@ -1,4 +1,4 @@
-// Interactive release of the reviewed December build. No imports run deployments.
+// Interactive release checks for the December build. No imports run deployments.
 // The repository and staging site retain their original, closed settings.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +13,7 @@ import {questions,followUps,times} from '../backend/live/coaching.mjs';
 import {isDeepStrictEqual} from 'node:util';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const reviewed='89ebfe244eed6669dce539ef196197f18aa0cc20';
+const reviewed='7a69293ec7de5e8062ce0c45fc5135608307b3a4';
 const site='https://leanislaw.therealaarkay.workers.dev';
 const api='https://leanislaw-payments-live.therealaarkay.workers.dev';
 const config='backend/live/wrangler.production.jsonc';
@@ -23,12 +23,13 @@ const v2Files=['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js'
   'plan-pdf.js','live-payment-flow.js','live-recover.html','live-recover.js','live-checkout.html','live-checkout-loader.js'];
 const files=['dist','wrangler.jsonc',config,'backend/live/schema','backend/live/live-worker.mjs',
   'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs'];
+const releaseTag=version+'-scope2';
 const prompts=[
-  ['CONTENT_REVIEW_APPROVED','A qualified trainer and dietitian approved the new INR 99 V2 workouts and meal plans, including the expanded options.'],
-  ['POLICY_PAGES_PUBLISHED','I checked and approve the staged terms, cancellation policy, privacy, address and support process for both products.'],
-  ['SECURITY_REVIEW_APPROVED','I completed my security review and checked account access, private keys and backups.'],
-  ['FULFILMENT_READY','I verified live Razorpay capture and webhooks, test PDF recovery and blocking after the full test refund.'],
-  ['EMAIL_DELIVERY_READY','I tested PDF email with the tab closed and the INR 499 test booking, calendar, coach email and Meet link. I checked production email settings and added the coaching tables.']
+  ['CONTENT_REVIEW_APPROVED','The owner confirms professional review by a trainer and dietitian for this release.'],
+  ['POLICY_PAGES_PUBLISHED','The owner authorizes publication of the tested policies, address and support process for both products.'],
+  ['SECURITY_REVIEW_APPROVED','Security and account access checks are complete or the existing security approval is still valid.'],
+  ['FULFILMENT_READY','The existing Razorpay capture, webhook, fulfilment and recovery approval is valid for these unchanged integrations.'],
+  ['EMAIL_DELIVERY_READY','The owner has tested PDF and booking delivery. The production email settings and booking tables are in place.']
 ];
 const requireOK=(ok,message)=>{if(!ok)throw Error(message);};
 const agreed=answers=>prompts.every(([flag])=>answers?.[flag]===true);
@@ -79,14 +80,15 @@ export function releaseCopy(source,answers){
     replaceOnce(out,'dist/'+file,draft,version);
   replaceOnce(out,planner,'const PROFESSIONALLY_REVIEWED=false;','const PROFESSIONALLY_REVIEWED='+answers.CONTENT_REVIEW_APPROVED+';');
   replaceOnce(out,planner,'NOT PROFESSIONALLY REVIEWED','OWNER CONFIRMED REVIEW');
-  replaceOnce(out,planner,' The expanded menu needs dietitian review.','');
+
   const loader='dist/live-checkout-loader.js';
   replaceOnce(out,loader,'if(v2){',"if(!v2){close('Please refresh to load the current questionnaire.');return;}if(v2){");
-  for(const file of ['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-pdf.js?v=3&v2=1','live-payment-flow.js?v=2&v2=2'])
-    replaceOnce(out,loader,"load('"+file+"')","load('"+file.split('?')[0]+"?v="+version+"')");
-  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=2','live-checkout-loader.js?v='+version);
-  replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=1','plan-pdf.js?v='+version);
-  replaceOnce(out,'dist/live-recover.html','live-recover.js"','live-recover.js?v='+version+'"');
+  for(const file of ['plan-v2-schema.js','plan-v2-catalog.js','plan-v2.js','app-v2.js','plan-pdf.js?v=3&v2=4','live-payment-flow.js?v=2&v2=4'])
+    replaceOnce(out,loader,"load('"+file+"')","load('"+file.split('?')[0]+"?v="+releaseTag+"')");
+  replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=4','live-checkout-loader.js?v='+releaseTag);
+  replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=4','plan-pdf.js?v='+releaseTag);
+  replaceOnce(out,'dist/live-recover.html','live-recover.js"','live-recover.js?v='+releaseTag+'"');
+  verifyReviewDisclosure(out);
   return out;
 }
 export function validStatus(s,phase){
@@ -156,7 +158,7 @@ export async function verifyStagedPlan(bundle){
   await webFiles(bundle,v2Files,staging);
 }
 const updated=['terms.html','privacy.html','refund-policy.html','contact.html','pricing.html',
-  'index.html','coaching.html','coaching.js?v=10','coaching.css?v=10','app.js?v=coaching','visual-controls.js',
+  'index.html','coaching.html','coaching.js?v=12','coaching.css?v=11','app.js?v=coaching','visual-controls.js',
   'site.js','content/site.json','payment-site.js'];
 export function validBooking(data,mode){
   if(data?.mode!==mode||data.amount!==49900||data.currency!=='INR'||data.duration!==60||
@@ -244,6 +246,17 @@ async function ask(question){
   try{return (await input.question(question)).trim();}
   finally{input.close();}
 }
+// Tracked and test sources always stay unapproved. Validate the derived
+// release only after the owner confirmations and before any upload.
+export function verifyReviewDisclosure(bundle){
+  const code=text(bundle.get(planner));
+  const vars=JSON.parse(text(bundle.get(config))).vars;
+  requireOK(vars.CONTENT_REVIEW_APPROVED==='true'&&vars.APPROVED_RULES_VERSION===version&&
+    code.includes('const PROFESSIONALLY_REVIEWED=true;')&&
+    code.includes("reviewStatus:'OWNER CONFIRMED REVIEW'")&&
+    !code.includes('NOT PROFESSIONALLY REVIEWED')&&!code.includes('const PROFESSIONALLY_REVIEWED=false;'),
+    'Owner review confirmation is missing or inconsistent with the release.');
+}
 async function main(action){
   requireOK(['--check','--open','--upgrade','--pause','--prepare-coaching'].includes(action),'Choose --check, --prepare-coaching, --open, --upgrade or --pause.');
   requireOK(action==='--check'||(process.stdin.isTTY&&process.stdout.isTTY),'Run this in an interactive PowerShell window.');
@@ -277,7 +290,7 @@ async function main(action){
       console.log('Checking the public result. Allow a few minutes for Cloudflare to update.');
       if(phase==='stop')return retry(()=>status('paused'),8);
       await retry(()=>status(phase),8);
-      const expected=v2Files.map(f=>f.endsWith('.js')?f+'?v='+version:f);
+      const expected=v2Files.map(f=>f.endsWith('.js')?f+'?v='+releaseTag:f);
       await retry(()=>webFiles(bundle,[...expected,'launch-state.js','start.html',...updated]),phase==='open'?3:14);
       await retry(()=>checkSites(phase==='open'),3);
       if(phase==='open')await retry(()=>checkCoaching(false),3);

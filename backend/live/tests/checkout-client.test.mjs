@@ -65,7 +65,7 @@ const draft=details.enrich(engine.build(sample));
 async function checkoutFailure(mode,error,fetch=async()=>Response.json({error},{status:503})){
   const status={},pay={addEventListener:(_,fn)=>{pay.click=fn;}};
   const address={value:'buyer@example.com'};
-  const fields={'[data-pay-status]':status,'[data-pay-pay]':pay,'[data-pay-consent]':{checked:true},
+  const fields={'[data-pay-status]':status,'[data-pay-pay]':pay,'[data-pay-consent]':{checked:true},'[data-pay-ack]':{checked:true},
     '[data-pay-email]':address,'[data-pay-email-confirm]':address,'[data-pay-turnstile]':{}};
   const window={LEAN_LIVE_CONFIG:{mode,apiBase:'https://example.invalid'},LEAN_LIVE_CHECKOUT:true,
     LeanPlanDetails:{enrich:()=>({...draft,details:{suitableForSale:true}})},LeanPlanPersonalizer:engine,

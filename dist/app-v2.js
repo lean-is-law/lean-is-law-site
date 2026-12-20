@@ -26,7 +26,7 @@
     if(!['home','gym'].includes(answers.equipment))return '';
     const free=items('freeWeights'),cardio=items('cardioEquipment');
     const none=select('equipmentItems','No confirmed equipment',[['none','Not sure / no confirmed equipment']],true);
-    if(answers.equipment==='gym')return note('Select only equipment actually available. Some specialist equipment may remain unused if the reviewed exercise library does not support it.')+
+    if(answers.equipment==='gym')return note('Select only equipment actually available. Some specialist equipment may remain unused if the exercise library does not support it.')+
       group('free','Free weights and support equipment',select('equipmentItems','Free weights',free,true))+
       group('machines','Resistance machines',select('equipmentItems','Machines',items('machines'),true))+
       group('cardioEquipment','Cardiovascular equipment',select('equipmentItems','Cardio machines',cardio,true))+none;
@@ -39,8 +39,8 @@
     const groups=S.review(profile);
     return heading('Does this sound like you?','Check each section before confirming. Edit any answer before your one plan is created.')+
       groups.map((rows,i)=>'<details class="v2-review" '+(opened.has('review-'+i)?'open':'')+' data-group="review-'+i+'"><summary><span>'+esc(S.topics[i])+'</span><span class="v2-review-short">'+esc(rows[0][1])+'</span></summary><dl>'+rows.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl><button class="edit-button" type="button" data-edit="'+(i+1)+'">Edit '+esc(S.topics[i])+'</button></details>').join('')+
-      '<div class="v2-final-card"><h3>Your Lean Is Law plan</h3><p>Seven-day workout calendar and meal ideas; warm-up, main exercises, cool-down, rest and compatible alternatives.</p><p><strong>₹99 once · No subscription</strong></p>'+
-      '<label class="choice v2-check v2-consent"><input type="checkbox" name="confirmed" '+(answers.confirmed?'checked':'')+'><span class="choice-indicator" aria-hidden="true"></span><span>I confirm that I reviewed my answers and they are accurate to the best of my knowledge. I understand that each purchase includes one personalised plan based on these answers.</span></label>'+
+      '<div class="v2-final-card"><h3>Personalised Workout Plan &amp; Preference-Based Meal Ideas</h3><p>Seven days of workouts, rest and optional meal ideas. Swap or skip any meal. We do not prescribe a diet or guarantee nutritional adequacy.</p><p><strong>₹99 once · No subscription</strong></p>'+
+      '<label class="choice v2-check v2-consent"><input type="checkbox" name="confirmed" '+(answers.confirmed?'checked':'')+'><span class="choice-indicator" aria-hidden="true"></span><span>I confirm that I reviewed my answers and they are accurate to the best of my knowledge. I understand that predefined rules generate one workout plan and optional meal ideas from these answers.</span></label>'+
       '<p class="field-help">General fitness guidance and meal ideas do not replace individual medical, dietetic or exercise assessment. '+(live?'Compatibility will be checked before checkout.':'This is a development preview only; no payment can be taken.')+'</p></div>';
   }
   function content(){
@@ -72,7 +72,7 @@
         select('existing','Do you already participate in regular sports or other workouts?')+
         (answers.existing==='yes'?select('activityTypes','Select your existing activities',items('activityTypes'),true)+select('frequency','How often per week?')+
           select('activityDays','Existing activity days (optional)',days,true)+number('activityMinutes','Usual duration per activity','min',5,600,true):'');
-      case 8:return heading('Let’s build meals around the way you eat.','Tell us which foods you include and which you avoid.')+
+      case 8:return heading('Preference-Based Meal Suggestions','Choose foods you eat or avoid. The seven days of ideas are optional. Your height, weight and goals do not set calories, protein targets or portions.')+
         select('foods','Which animal-derived foods can be included?',items('foods'),true)+
         select('allergyStatus','Any known or suspected food allergy, intolerance or medical dietary restriction?')+
         (['yes','unsure'].includes(answers.allergyStatus)?'<div class="info-box"><strong>Individual food review needed.</strong> The standard automated plan cannot safely address these concerns.</div>':'')+
@@ -155,15 +155,15 @@
     model=V.build(answers);
     if(!V.eligible(model)){error(model.reviewReasons.join(' ')||model.errors.map(e=>e.message).join(' ')||'This profile needs individual review.','');return;}
     if(live){
-      if(!window.LeanPurchaseLive||(!V.PROFESSIONALLY_REVIEWED&&window.LEAN_LIVE_CONFIG?.mode!=='test')){error('V2 checkout is not approved for real purchases.','');return;}
+      if(!window.LeanPurchaseLive||(!V.PROFESSIONALLY_REVIEWED&&window.LEAN_LIVE_CONFIG?.mode!=='test')){error('Checkout is currently unavailable.','');return;}
       document.querySelector('.form-actions').hidden=true;
       $('step-content').innerHTML='<section id="inline-plan"></section>';
       window.LeanPurchaseLive.start($('inline-plan'),structuredClone(answers));
       document.body.classList.add('showing-outline');$('inline-plan').scrollIntoView({block:'start'});return;
     }
     document.querySelector('.form-actions').hidden=true;
-    $('step-content').innerHTML=heading('Your V2 preview is ready.','This fictional plan demonstrates the new questionnaire and PDF format. It is not approved for customer use.')+
-      '<div class="info-box"><strong>No payment taken.</strong> The expanded exercise and meal content needs professional review.</div>'+
+    $('step-content').innerHTML=heading('Your V2 preview is ready.','This fictional plan demonstrates the new questionnaire and PDF format.')+
+      '<div class="info-box"><strong>No payment taken.</strong> This preview is for demonstration only.</div>'+
       '<div class="v2-calendar">'+model.workout.schedule.map(d=>'<div><strong>'+esc(d.day)+'</strong><span>'+esc(d.title)+(d.availableMinutes?' · '+d.availableMinutes+' min':'')+'</span></div>').join('')+'</div>'+
       '<div class="completion-actions"><button class="primary-button" type="button" data-download>Download preview PDF</button><button class="secondary-button" type="button" data-back-review>Review answers</button></div>';
     $('question-title').focus({preventScroll:true});

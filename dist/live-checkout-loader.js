@@ -41,16 +41,16 @@
       await load('plan-v2-schema.js');
       await load('plan-v2-catalog.js');
       await load('plan-v2.js');
-      if(mode==='live'&&!window.LeanPlanV2?.PROFESSIONALLY_REVIEWED){close('The revised plan is awaiting review.');return;}
+      if(mode==='live'&&!window.LeanPlanV2?.PROFESSIONALLY_REVIEWED){close('Checkout is currently unavailable.');return;}
     }else{
       await load('plan-engine.js');
       await load('personalization-v1.js?v=2');
       await load('plan-details.js?v=1');
     }
-    await load('plan-pdf.js?v=3&v2=1');
+    await load('plan-pdf.js?v=3&v2=4');
     await load('https://checkout.razorpay.com/v1/checkout.js');
     await load('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit');
-    await load('live-payment-flow.js?v=2&v2=2');
+    await load('live-payment-flow.js?v=2&v2=4');
     window.LEAN_LIVE_CHECKOUT=true;
     document.getElementById('test-mode-banner').hidden=mode!=='test';
     gate.hidden=true;

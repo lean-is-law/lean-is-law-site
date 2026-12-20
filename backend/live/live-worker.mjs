@@ -10,7 +10,7 @@ import Details from '../../dist/plan-details.js';
 import V2 from '../../dist/plan-v2.js';
 import {validCustomerEmail,mailGates,mailReady,deliverPurchasedPdf} from './email-delivery.mjs';
 import {
-  AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
+  PDF_ACK,AMOUNT_PAISE,CURRENCY,PRODUCT_CODE,apiId,safeSignature,
   checkoutSignature,constantTimeHexMatch,sha256Hex,
   verifyCheckoutSignature,capturedPaymentMatches,createCheckoutReceipt
 } from '../payment-core.mjs';
@@ -490,7 +490,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
         const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
         if(isTest(env)&&email!==env.TEST_RECIPIENT_EMAIL?.toLowerCase())return no(400,'use_configured_test_inbox');
         if(!validCustomerEmail(email))return no(400,'invalid_customer_email');
-        if(input.consent!==true)return no(400,'consent_required');
+        if(input.consent!==true||input.acknowledgement!==PDF_ACK)return no(400,'consent_required');
         orderStage='challenge_unavailable';
         if(!await turnstileValid(request,env,fetcher,input.turnstileToken))
           return no(403,'challenge_failed');
@@ -502,7 +502,7 @@ export function createLiveApp({fetcher=fetch,cryptoAPI=globalThis.crypto,
           return no(429,'too_many_checkout_attempts');
         orderStage='order_preparation_failed';
         const digest=await sha256Hex(JSON.stringify(model.profile),cryptoAPI);
-        const receipt=createCheckoutReceipt(cryptoAPI);
+        const receipt=createCheckoutReceipt(cryptoAPI,PDF_ACK);
         orderStage='razorpay_unavailable';
         const order=await razorpay(env,fetcher,'POST','orders',{
           amount:AMOUNT_PAISE,currency:CURRENCY,receipt,partial_payment:false,

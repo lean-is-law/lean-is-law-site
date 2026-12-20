@@ -135,7 +135,7 @@ test('the picker removes a closed hour but preserves another selection and short
   assert.equal(e.times.children[0]['aria-pressed'],true);
   state.now+=55*60000;
   e.go.onclick();finish();
-  e.email.value='buyer@example.com';e.consent.checked=true;
+  e.email.value='buyer@example.com';e.consent.checked=true;e.acknowledgement.checked=true;
   await e.checkout.onsubmit(submit);
   assert.equal(state.checkout.timeout,300);
 });
@@ -151,7 +151,7 @@ test('booking form runs from date through ten required questions to verified suc
   finish();
   for(const q of e.questions.children)assert(q.children[1].children.every(l=>l.children[0].required));
   assert.match(e.chosen.textContent,/10:00 AM IST/);
-  e.email.value='buyer@example.com';e.consent.checked=true;
+  e.email.value='buyer@example.com';e.consent.checked=true;e.acknowledgement.checked=true;
   await e.checkout.onsubmit(submit);
   assert.deepEqual(state.request.answers,answers);
   assert.equal(state.checkout.amount,49900);

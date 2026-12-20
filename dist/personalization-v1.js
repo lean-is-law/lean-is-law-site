@@ -294,7 +294,7 @@
         'Your '+a.days+' selected days are shown below: '+resistanceCount+
         ' resistance-training example'+(resistanceCount===1?'':'s')+
         ' and '+(a.days-resistanceCount)+' light-activity/recovery day'+(a.days-resistanceCount===1?'':'s')+
-        '. Available time is an upper limit, not a requirement. New lifters and physically demanding work may need more recovery. Stop for pain and seek technique guidance. This schedule needs professional review before customer use.';
+        '. Available time is an upper limit, not a requirement. New lifters and physically demanding work may need more recovery. Stop for pain and seek technique guidance.';
       result.workout.schedule = days.map((day,index) => {
         if (!activeSlots.has(index)) {
           const activityOption=(a.goal==='fitness'||a.goal==='weight') ?

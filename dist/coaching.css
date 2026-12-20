@@ -79,6 +79,8 @@
 .cover p{margin:0;font-size:10px}
 .cover h1{font-size:28px;margin-top:10px}
 .session-card>p{display:none}
+.session-card>.founder-brief{display:block;grid-column:1/-1;margin:0 18px 14px;color:#eee;font-size:14px}
+.founder-brief a{color:inherit;text-decoration:underline}
 .stats{display:block;margin:16px}
 .stats strong{font-size:30px;display:block}
 .stats span{border:none;padding:0;font-size:12px}

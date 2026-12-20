@@ -60,14 +60,14 @@ function reviewSection(title,step,rows,{warning=false,editable=true}={}) {
 }
 function reviewMarkup(editable=true) {
   return [
-    reviewSection('About you',0,[['Age',`${answers.age} years`],['Plan approach',isYouth()?'Separate youth review route':Number(answers.age)>=65?'Separate older-adult review route':'Adult fitness and nutrition'],['Limitations',choiceText('limitations')]],{warning:needsReview(),editable}),
+    reviewSection('About you',0,[['Age',`${answers.age} years`],['Plan approach',isYouth()?'Separate youth review route':Number(answers.age)>=65?'Separate older-adult review route':'Adult workouts and optional meal ideas'],['Limitations',choiceText('limitations')]],{warning:needsReview(),editable}),
     reviewSection('Your goal',1,[['Main focus',choiceText('goal')]],{editable}),
     reviewSection('Measurements',2,[['Height',`${answers.height} cm`],['Weight',`${answers.weight} kg`]],{editable}),
     reviewSection('Experience',3,[['Current training',choiceText('experience')]],{editable}),
     reviewSection('Your time',4,[['Training days',`${answers.days} per week`],['Session length',`${answers.minutes} minutes`]],{editable}),
     reviewSection('Equipment',5,[['Training setup',choiceText('equipment')],...(answers.equipment==='other'?[['Available equipment',answers.equipmentOther]]:[])],{editable}),
     reviewSection('Daily activity',6,[['Typical day',choiceText('activity')]],{editable}),
-    reviewSection('Food choices',7,[['Eating pattern',choiceText('diet')],['Allergy information',choiceText('allergyStatus')],['Allergy details',answers.allergies.trim()||'No details entered'],['Foods to avoid',answers.avoid.trim()||'None entered']],{editable}),
+    reviewSection('Preference-Based Meal Suggestions',7,[['Eating pattern',choiceText('diet')],['Allergy information',choiceText('allergyStatus')],['Allergy details',answers.allergies.trim()||'No details entered'],['Foods to avoid',answers.avoid.trim()||'None entered']],{editable}),
     reviewSection('Practical needs',8,[['Time to prepare a meal',choiceText('prep')],['Daily food budget',answers.budget!==''?`₹${answers.budget}`:'Not specified'],['Biggest difficulty',choiceText('obstacle')]],{editable})
   ].join('');
 }
@@ -100,7 +100,7 @@ function stepMarkup() {
       choices('obstacle',CHOICES.obstacle,'What is the biggest difficulty?',{columns:true});
     case 9:return heading('Does this sound like you?','Check your answers. Use Edit to change an answer before finishing.')+
       youthNote()+olderNote()+
-      (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>This profile includes a possible limitation. No exercise or nutrition advice is generated for this profile.</div>`:'')+
+      (needsReview()?`<div class="info-box"><strong>Suitability review flagged.</strong>This profile includes a possible limitation. No workout or meal suggestions is generated for this profile.</div>`:'')+
       reviewMarkup()+`<p class="review-note">One purchase saves one plan. You can edit answers before payment.</p>`;
     default:return '';
   }
