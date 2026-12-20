@@ -26,7 +26,7 @@ test('saved test orders and previews have the same safety ending as purchases wi
     assert.doesNotMatch(text,/Not yet ready|still requires qualified|not connected|Razorpay|paid AI|Rules:|Details:|UNREVIEWED|Development copy|Demo only|draft examples|before customer use|before a paid launch/i);
     assert(!text.includes(plan.details.version));
     assert(!text.includes(plan.rulesVersion));
-    assert.match(text,/How to use this plan.*not an allergy-safe meal plan.*Do not train through pain/i);
+    assert.match(text,/How to use this plan.*no guarantee of allergy safety.*Do not train through pain/i);
     assert.equal(text.includes('your verified purchase'),copy===live);
     assert.equal(text.includes('TEST - NOT FOR SALE'),copy===saved);
     assert.equal(text.includes('Test order '+saved.testOrder),copy===saved);
@@ -43,7 +43,7 @@ test('purchase text keeps safety advice and never appears on test or free downlo
   assert.match(paid,/PERSONALISED PURCHASE/);
   assert.doesNotMatch(paid,/before customer use|before a paid launch|Demo only|draft examples/);
   for(const line of ['Stop for pain','A qualified trainer should confirm','No calorie target',
-    'not an allergy-safe meal plan',plan.food.days[0].dinner,plan.workout.schedule[0].exercises[0].name])
+    'no guarantee of allergy safety',plan.food.days[0].dinner,plan.workout.schedule[0].exercises[0].name])
     assert(paid.includes(line),line);
   for(const copy of [printed({preview:true}),printed({testOrder:'order_mock'})]){
     assert.doesNotMatch(copy,/PERSONALISED PURCHASE|your verified purchase/);

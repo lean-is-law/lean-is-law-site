@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import vm from 'node:vm';
-import {launch,pause,validStatus,releaseCopy,validBooking} from '../../../scripts/owner-launch.mjs';
+import {verifyReviewDisclosure,launch,pause,validStatus,releaseCopy,validBooking} from '../../../scripts/owner-launch.mjs';
 import {databaseTools,prepareBookings} from '../../../scripts/coaching-db.mjs';
 import {TestD1} from './sqlite-d1.mjs';
 
@@ -112,6 +112,9 @@ test('no setup on missing consent, backup failure, wrong target or partial stora
   await assert.rejects(prepareBookings(io),/incomplete/);
   assert.deepEqual(io.calls,['ask']);
   io.db.close();
+});
+test('the unreviewed disclosure release stops before asking for a false launch attestation',()=>{
+  assert.throws(()=>verifyReviewDisclosure(source),/Independent review has not taken place/);
 });
 function fixture(answers=['YES','YES','YES','YES','YES','OPEN BOTH']){
   const calls=[],releases=[];
@@ -225,7 +228,7 @@ test('only the owner-opened fixture accepts a simulated INR 99 order with the re
     const answers={...V2.sample('home'),confirmed:true};
     return app.fetch(new Request('https://'+env.EXPECTED_WORKER_HOSTNAME+'/api/orders',{
       method:'POST',headers:{Origin:env.PUBLIC_ORIGIN,'Content-Type':'application/json','cf-connecting-ip':'192.0.2.1'},
-      body:JSON.stringify({answers,email:'buyer@example.com',consent:true,turnstileToken:'mock-turnstile-token'})
+      body:JSON.stringify({answers,email:'buyer@example.com',consent:true,acknowledgement:'P01',turnstileToken:'mock-turnstile-token'})
     }),env);
   }
   assert.equal((await order(paused)).status,503);

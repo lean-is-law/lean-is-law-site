@@ -98,7 +98,7 @@ async function call(method,path,body,origin=site,envOverride=env,headers={}){
   let data={};if(response.status!==204)data=await response.json();
   return {status:response.status,headers:response.headers,...data};
 }
-const body={answers:fixture,consent:true,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'};
+const body={answers:fixture,consent:true,acknowledgement:'P01',email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'};
 
 // The public checkout must not expose the cause of a provider failure.
 const denied=createLiveApp({build:syntheticApprovedModel,fetcher:async url=>url.endsWith('/siteverify')
@@ -266,7 +266,7 @@ const realInput={age:'28',limitations:'none',goal:'muscle',height:'175',
   equipmentOther:'',activity:'mixed',diet:'vegetarian',allergyStatus:'none',
   allergies:'',avoid:'',prep:'20',budget:'250',obstacle:'consistency'};
 const realResponse=await actualApp.fetch(req('POST','/api/orders',
-  {answers:realInput,consent:true,email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'}),env);
+  {answers:realInput,consent:true,acknowledgement:'P01',email:'buyer@example.com',turnstileToken:'legitimate-turnstile-token'}),env);
 assert.equal(realResponse.status,422,
   'Current experimental fitness engine must not be allowed to charge real money');
 const limitEnv={...env,DB:new TestD1()};

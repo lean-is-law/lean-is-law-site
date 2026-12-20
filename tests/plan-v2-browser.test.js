@@ -41,6 +41,11 @@ function runInBrowser(){
     const facts=q('.v1-facts')?.innerText||'';
     check(facts.includes('Strength')&&facts.includes('Core')&&facts.includes('Bodyweight')&&facts.includes('Plant-based'),'Checkout fields '+facts+' '+q('#form-error').textContent);
     check(q('[data-pay-pay]')?.innerText.includes('₹99'),'Wrong price');
+    const ack=q('[data-pay-ack]'),terms=q('[data-pay-consent]'),pay=q('[data-pay-pay]');
+    check(ack.required&&!ack.checked&&!terms.checked&&pay.disabled,'Consent must start empty');
+    terms.click();check(pay.disabled,'No acknowledgement');
+    ack.click();check(!pay.disabled,'Both accepted');
+    ack.click();check(pay.disabled,'Acknowledgement withdrawn');
     check(document.documentElement.scrollWidth<=innerWidth+1,'Checkout overflow '+innerWidth);
     q('#back-to-profile').click();
     check(q('[name=confirmed]')&&!q('[name=confirmed]').checked,'Return to review');

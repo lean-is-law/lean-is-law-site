@@ -59,7 +59,7 @@ function setup(){
     'https://'+hostname+path,{...options,headers:{Origin:env.PUBLIC_ORIGIN,'content-type':'application/json',
       'cf-connecting-ip':'203.0.113.8',...options.headers}}),config);
   const post=(path,body,token)=>request(path,{method:'POST',body:JSON.stringify(body),headers:token?{Authorization:'Bearer '+token}:{}});
-  const start=()=>post('/api/orders',{answers,consent:true,email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+  const start=()=>post('/api/orders',{answers,consent:true,acknowledgement:'P01',email:env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
   const verify=()=>post('/api/orders/verify',{razorpay_payment_id:pay,razorpay_order_id:order,
     razorpay_signature:hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET)});
   const finalize=token=>post('/api/plans/finalize',{answers},token);
@@ -136,17 +136,38 @@ test('test gates enforce isolated host, origin, DB binding, test key and configu
   assert.equal((await email.start()).status,503);
   assert.equal(email.state.providerCalls.length,0);
   assert.equal((await t.post('/api/orders',{answers,email:'other@example.com',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
-  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},consent:true,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
+  assert.equal((await t.post('/api/orders',{answers:{...answers,age:'14'},consent:true,acknowledgement:'P01',email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,422);
 });
 test('order creation requires affirmative consent before provider calls or storage',async()=>{
   const t=setup();
   for(const consent of [undefined,false,'true',1,null]){
-    const r=await t.post('/api/orders',{answers,consent,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
+    const r=await t.post('/api/orders',{answers,consent,acknowledgement:'P01',email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'});
     assert.equal(r.status,400);
     assert.equal((await r.json()).error,'consent_required');
   }
   assert.equal(t.state.providerCalls.length,0);
   assert.equal(t.db.prepare('SELECT count(*) AS n FROM live_orders').first().n,0);
+});
+test('both checkouts reject missing, stale and cross-product acknowledgements before reserving or contacting Razorpay',async()=>{
+  const t=setup(),c=coaching();
+  for(const invalid of [undefined,true,false,1,null,'','P00','C00','P01 ']){
+    const body={answers,consent:true,acknowledgement:invalid,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
+    for(const response of [await t.post('/api/orders',body),await c.book({acknowledgement:invalid})]){
+      assert.equal(response.status,400);
+      assert.equal((await response.json()).error,'consent_required');
+    }
+  }
+  assert.equal((await c.book({acknowledgement:'P01'})).status,400);
+  assert.equal((await t.post('/api/orders',{answers,consent:true,acknowledgement:'C01',email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'})).status,400);
+  for(const x of [t,c])assert.equal(x.state.providerCalls.length,0);
+  assert.equal(t.db.prepare('SELECT count(*) n FROM live_orders').first().n,0);
+  assert.equal(c.db.prepare('SELECT count(*) n FROM coaching_bookings').first().n,0);
+  await t.start();await c.book();
+  const pdf=t.db.prepare('SELECT receipt,created_at FROM live_orders').first();
+  const session=c.db.prepare('SELECT receipt,created FROM coaching_bookings').first();
+  assert.match(pdf.receipt,/^lil_P01_[a-f0-9]{32}$/);
+  assert.match(session.receipt,/^lil_C01_[a-f0-9]{32}$/);
+  assert(pdf.created_at&&session.created);
 });
 test('order failures in test mode identify the failed step without revealing provider or buyer data',async()=>{
   for(const [status,reason] of [[401,'razorpay_auth_failed'],[403,'razorpay_access_denied'],
@@ -179,6 +200,9 @@ test('tab closed: signed webhook alone saves one checkout snapshot and mails ide
   assert.equal(t.plan(),snapshot);assert.equal(t.state.mail.length,1);
   assert.equal(t.db.prepare('SELECT pending_plan_json FROM live_orders').first().pending_plan_json,null);
   const email=t.state.mail[0];assert.match(email.subject,/^\[TEST\]/);assert.equal(email.to,'buyer@example.com');
+  assert.match(email.subject,/Personalised Workout Plan & Preference-Based Meal Ideas/);
+  assert.match(email.body,/no formal personal training or nutrition certifications/);
+  assert.match(email.body,/Preference-Based Meal Suggestions/);
   const bytes=email.attachments[0];assert.deepEqual(bytes,Buffer.from(Pdf.exportDocument(JSON.parse(snapshot))));
   const pdf=bytes.toString('latin1'),pages=(pdf.match(/\/Type \/Page /g)||[]).length;
   assert(pages>1);assert.equal(pdf.split('TEST - NOT FOR SALE').length-1,pages);
@@ -340,6 +364,9 @@ test('browser recovers the same PDF and code with one charge and email, lost res
   assert.equal(calls.length,0);
   element('[data-pay-consent]').checked=true;
   await element('[data-pay-pay]').click();
+  assert.equal(calls.length,0);
+  element('[data-pay-ack]').checked=true;
+  await element('[data-pay-pay]').click();
   assert.equal(checkout.key,t.env.RAZORPAY_KEY_ID);assert.equal(checkout.amount,9900);
   await checkout.handler({razorpay_payment_id:pay,razorpay_order_id:order,
     razorpay_signature:hmac(order+'|'+pay,t.env.RAZORPAY_KEY_SECRET)});
@@ -430,7 +457,7 @@ function coaching(){
   }};
   const slots=()=>request('/api/coaching/slots');
   const input={email:env.TEST_RECIPIENT_EMAIL,slot:times(state.now)[0],answers:questions.map(q=>q[1]),
-    consent:true,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
+    consent:true,acknowledgement:'C01',turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
   return {...f,events,slots,input,book:(changes={})=>post('/api/coaching/orders',{...input,...changes}),
     check:(sig=hmac(order+'|'+pay,env.RAZORPAY_KEY_SECRET))=>post('/api/coaching/verify',{
       razorpay_payment_id:pay,razorpay_order_id:order,razorpay_signature:sig})};
@@ -553,6 +580,7 @@ test('signed capture after closing checkout sends one Meet link and one private 
   assert(!JSON.stringify(event).includes(input.answers[0]));
   assert.equal(state.mail.length,2);
   assert.match(state.mail[0].body,/meet\.google\.com/);
+  assert.match(state.mail[0].body,/no formal personal training or nutrition certifications/);
   assert(!state.mail[0].body.includes(input.answers[0]));
   assert(input.answers.every(a=>state.mail[1].body.includes(a)));
   assert(!plan());
@@ -668,7 +696,7 @@ test('late payment is flagged for help without double-booking a new customer',as
 test('V2 stays gated unless explicitly selected in isolated test mode; frozen V2 plan emails and re-downloads unchanged',async()=>{
   const V2=(await import('../../../dist/plan-v2.js')).default;
   const t=setup(),v2={...V2.sample('home'),confirmed:true};
-  const body={answers:v2,consent:true,email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
+  const body={answers:v2,consent:true,acknowledgement:'P01',email:t.env.TEST_RECIPIENT_EMAIL,turnstileToken:'XXXX.DUMMY.TOKEN.XXXX'};
   assert.equal((await t.post('/api/orders',body)).status,422);
   t.env.V2_TEST_ENABLED='true';
   const status=await (await t.request('/api/status')).json();

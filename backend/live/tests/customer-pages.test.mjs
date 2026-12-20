@@ -11,7 +11,7 @@ for(const path of pages) {
   assert(html.includes('<main'),path+' needs main');
   assert(html.includes('href="mailto:'+support+'"'),path+' missing support address');
   assert(html.includes('Rhythm Kumar'),path+' missing merchant legal identity');
-  const revision=path==='contact.html'?17:18;
+  const revision=path==='contact.html'?17:20;
   assert(html.includes('Updated '+revision+' December 2026'),path+' missing revision date');
   assert(html.includes('content="index,follow"'),path+' should be public-facing');
   assert(!html.includes('Draft — not final customer terms'),path+' still called draft');

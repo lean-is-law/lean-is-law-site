@@ -120,3 +120,29 @@ test('measurements are shown at review only and omitted from the saved PDF profi
   const bytes=Buffer.from(pdf.exportDocument(m)).toString('latin1');
   assert(!bytes.includes('173.3 cm')&&!bytes.includes('72.4 kg'));
 });
+
+test('body measurements, age, goals and workload never set meals, swaps or shopping',()=>{
+  const original=build('home');
+  for(const changes of [{height:'160',weight:'58',age:'42'},{height:'',weight:''},
+    {goals:['cardio','core','mobility'],priority:'equal',familiar:['core','cardio'],movement:'seated',minutes:'45',dayMinutes:{}}]){
+    const changed=build('home',changes);
+    verify(changed);
+    assert.deepEqual(changed.food,original.food);
+    assert.equal(changed.food.days.length,7);
+    assert.doesNotMatch(JSON.stringify(changed.food),/\b\d+\s*(?:kcal|calories|grams|g\b)|calorie deficit|protein target/i);
+  }
+});
+test('each PDF clearly labels the founder, product, meal limits and seven complete daily menus',()=>{
+  for(const kind of ['home','gym','hostel']){
+    const pdfText=Buffer.from(pdf.exportDocument(build(kind),{preview:true})).toString('latin1');
+    const copy=[...pdfText.matchAll(/\((.*?)\) Tj/g)].map(m=>m[1]).join(' ');
+    for(const term of ['Personalised Workout Plan & Preference-Based Meal Ideas','Rhythm Kumar','predefined rules',
+      'no formal personal training or nutrition certifications','No independently qualified trainer, dietitian or nutritionist',
+      'Preference-Based Meal Suggestions','Replace, rearrange or disregard','nutritional adequacy',
+      'calorie, protein, macronutrient or medical nutrition requirements','not a prescribed diet']){
+      assert(copy.includes(term),term);
+    }
+    assert.equal((copy.match(/\/ Meal ideas/g)||[]).length,7);
+    assert(!copy.includes('MEAL IDEAS CONTINUED'));
+  }
+});

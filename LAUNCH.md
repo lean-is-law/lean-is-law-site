@@ -1,27 +1,47 @@
-# Upgrade the ₹99 questionnaire and PDF while keeping ₹499 coaching
+# Lean Is Law founder disclosure update
 
-This release uses the ten-step form tested on the staging site. It leaves the current database, booking schedule, payment keys and saved purchases in place. The coaching database is already prepared. Do not repeat its setup or publish the old coaching release over this version.
+## What is ready
 
-## Check before publishing
+This is a test release of the ₹99 Personalised Workout Plan & Preference-Based Meal Ideas and the ₹499 one-hour Google Meet session. Rhythm Kumar reports no formal personal training or nutrition certifications and no independent professional review. These disclosures do not establish legal compliance. The public site, saved purchases and live payment settings are unchanged by this branch.
 
-The owner must confirm that a qualified trainer and dietitian have approved the revised V2 workout and meal content. Approval for the previous plan does not cover the new material. Keep the existing public checkout open while review is pending.
+## Test the website
 
-From this release folder, run the read-only check with the existing Node installation.
+Run this command in PowerShell on the owner's computer. It verifies the branch, runs the tests, then updates only the two Cloudflare test services. If Cloudflare asks for sign-in, use the account with the existing test site. No migration, new secret, Razorpay dashboard change or real payment is required.
 
 ```powershell
-& "..\Tools\node.exe" ".\scripts\owner-launch.mjs" --check
+& "E:\Lean Is Law\Tools\node.exe" "E:\Lean Is Law\transparency\scripts\stage-v2.mjs"
 ```
 
-The check compares the test questionnaire, generator, payment flow, recovery and PDF files with the release source. The public site can still serve the earlier version during this check.
+1. Check the founder section, pricing, FAQ and Terms on https://leanislaw-staging.therealaarkay.workers.dev/ on mobile and desktop.
+2. Open /live-checkout and /coaching on that test site. Check for TEST MODE before continuing. Both boxes must start empty. Accepting only one must leave payment disabled. Unticking either must disable payment again.
+3. Use the configured test inbox and test payment method. Verify the ₹99 PDF has the new title, optional meals notice, seven menus and recovery. Verify the ₹499 booking, link and calendar entry. Test sessions can create real calendar invitations, so use an owner-controlled slot and inbox.
+4. Check email wording after updating Google below. Old messages and downloaded files cannot change. Earlier orders retain their saved plans. Recovered copies use the current PDF renderer once it is published.
 
-## Owner release after review
+## Update Google emails separately
 
-Use --upgrade in place of --check only when ready to publish. Confirm each statement only when true. Both checkouts pause during publication. Keep PowerShell open. Type OPEN BOTH only after the paused site passes verification. The release checks the exact V2 version, website files, payment readiness, and booking slots. On failure after opening it attempts to pause sales. Check the final status before sharing the link.
+The existing Apps Script deployment may serve both test and live orders. Changing that deployment will update outgoing messages for both. Keep the previous version number for rollback. Test with a separate deployment and test-only settings if you need full isolation. Do not change the live URL to perform a test.
 
-Use --open from this release to resume a paused update after fixing the problem. Use --pause from this release to stop new payments while keeping recovery and existing bookings. Existing buyers retain their original saved plans.
+```powershell
+Get-Content -Raw -Encoding UTF8 "E:\Lean Is Law\transparency\backend\live\gmail-apps-script.gs" | Set-Clipboard
+```
 
-<details>
-<summary>Previous coaching release setup for reference only. Skip for V2.</summary>
+In **Lean Is Law PDF Delivery**, replace Code.gs with the copied source. Save it. For the shared deployment, when ready to change email wording, choose **Deploy → Manage deployments → Edit → New version → Deploy**. Keep the existing URL, permissions, Calendar service and private properties. Confirm a test PDF email and a Meet confirmation. Never paste private keys into source or chat.
+
+## Consent and meal checks
+
+The server requires existing consent plus the exact product acknowledgement before requesting an order or reserving an hour. Receipt prefixes lil_P01_ and lil_C01_ identify the PDF and session acknowledgements respectively for Terms version 1 dated 20 December 2026. See the checkout text in dist/live-payment-flow.js and dist/coaching.html at this revision. Each receipt retains its full random suffix. Order creation time is live_orders.created_at or coaching_bookings.created. It records acceptance when the order was submitted, not an exact tick time or proof that the customer read the text. Older receipts do not evidence this acknowledgement. For future changes, archive the original wording in Git, increment the relevant code in the client and backend/payment-core.mjs and update tests together.
+
+Only food choices, exclusions, staple preference, meal source, facilities, preparation time and budget reach the meal selector. Availability is inferred from what the buyer can source or prepare. No inventory or price service is used. Ingredient rotation helps vary suggestions. It does not calculate nutrient targets. Health and allergy checks still run first.
+
+## Before any public change
+
+TODO(owner) The original release checklist requires independent trainer and dietitian review. The new disclosure states this has not happened. This build cannot honestly make the previous approval declaration. Do not run older launchers to publish it. Resolve that release requirement and recheck the disclosures, policy and safety review before any public rollout. Test the matching website, payment service and email copy together. A staging update does not pause or replace the current public site.
+
+---
+
+## Historical setup notes for the earlier versions
+
+The following instructions are retained for reference and existing-order support. They do not apply to publishing this update.
 
 # Add ₹499 coaching to the existing ₹99 site
 

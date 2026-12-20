@@ -33,6 +33,11 @@ function exerciseBooking(){
     q('#quiz-next').click();
     q('.coach-notes summary').click();
     check(!q('#review').hidden&&document.querySelectorAll('#answer-list dd').length===10,'Missing review');
+    const ack=q('#acknowledgement'),terms=q('#consent'),pay=q('#pay');
+    check(ack.required&&!ack.checked&&!terms.checked&&pay.disabled,'Consent must start empty');
+    terms.click();check(pay.disabled,'No acknowledgement');
+    ack.click();check(!pay.disabled,'Both accepted');
+    ack.click();check(pay.disabled,'Acknowledgement withdrawn');
     fit();
     parent.document.body.textContent='PASS-COACHING';
   }catch(error){parent.document.body.textContent='FAIL-COACHING '+error.message;}
@@ -48,7 +53,7 @@ test('Chrome validates ten real coaching radios and the answer review on phone a
     const page=join(dir,'coaching.html');
     const html=read('coaching.html').replace(/<script[^>]*><\/script>|<link[^>]*>/g,'')
       .replace('</head>',()=>'<style>'+['site.css','coaching.css'].map(read).join('\n').replace(/url\([^)]+\)/g,'none')+'</style></head>')
-      .replace('</body>',()=>'<script>window.LeanPaymentSite={mode:"test",api:""};window.Razorpay=class{};window.turnstile={render(){}};'+
+      .replace('</body>',()=>'<script>window.LeanPaymentSite={mode:"test",api:""};window.Razorpay=class{};window.turnstile={render(_,options){options.callback("mock");}};'+
         'window.fetch=async()=>({ok:true,json:async()=>('+JSON.stringify(data)+')});</script>'+
         '<script>'+read('coaching.js')+'</script><script>window.onload='+exerciseBooking.toString()+'</script></body>');
     const doc=html.replaceAll('&','&amp;').replaceAll('"','&quot;');
