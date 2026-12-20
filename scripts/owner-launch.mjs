@@ -25,11 +25,11 @@ const files=['dist','wrangler.jsonc',config,'backend/live/schema','backend/live/
   'backend/live/coaching.mjs','backend/live/email-delivery.mjs','backend/payment-core.mjs'];
 const releaseTag=version+'-scope2';
 const prompts=[
-  ['CONTENT_REVIEW_APPROVED','I have verified independent trainer and dietitian review of this exact version and checked that its disclosures reflect that review.'],
-  ['POLICY_PAGES_PUBLISHED','I checked and approve the staged terms, cancellation policy, privacy, address and support process for both products.'],
-  ['SECURITY_REVIEW_APPROVED','I completed my security review and checked account access, private keys and backups.'],
-  ['FULFILMENT_READY','I verified live Razorpay capture and webhooks, test PDF recovery and blocking after the full test refund.'],
-  ['EMAIL_DELIVERY_READY','I tested PDF email with the tab closed and the INR 499 test booking, calendar, coach email and Meet link. I checked production email settings and added the coaching tables.']
+  ['CONTENT_REVIEW_APPROVED','The owner confirms professional review by a trainer and dietitian for this release.'],
+  ['POLICY_PAGES_PUBLISHED','The owner authorizes publication of the tested policies, address and support process for both products.'],
+  ['SECURITY_REVIEW_APPROVED','Security and account access checks are complete or the existing security approval is still valid.'],
+  ['FULFILMENT_READY','The existing Razorpay capture, webhook, fulfilment and recovery approval is valid for these unchanged integrations.'],
+  ['EMAIL_DELIVERY_READY','The owner has tested PDF and booking delivery. The production email settings and booking tables are in place.']
 ];
 const requireOK=(ok,message)=>{if(!ok)throw Error(message);};
 const agreed=answers=>prompts.every(([flag])=>answers?.[flag]===true);
@@ -88,6 +88,7 @@ export function releaseCopy(source,answers){
   replaceOnce(out,'dist/live-checkout.html','live-checkout-loader.js?v=3&amp;v2=4','live-checkout-loader.js?v='+releaseTag);
   replaceOnce(out,'dist/live-recover.html','plan-pdf.js?v=3&v2=4','plan-pdf.js?v='+releaseTag);
   replaceOnce(out,'dist/live-recover.html','live-recover.js"','live-recover.js?v='+releaseTag+'"');
+  verifyReviewDisclosure(out);
   return out;
 }
 export function validStatus(s,phase){
@@ -245,18 +246,22 @@ async function ask(question){
   try{return (await input.question(question)).trim();}
   finally{input.close();}
 }
-// The review gate relies on the pinned generator status, independent of customer-facing copy.
-export function verifyReviewDisclosure(source){
-  requireOK(!text(source.get(planner)).includes('NOT PROFESSIONALLY REVIEWED') &&
-    !text(source.get(planner)).includes('const PROFESSIONALLY_REVIEWED=false;'),
-    'Independent review has not taken place. This version is for testing. Resolve the owner review requirement before publishing.');
+// Tracked and test sources always stay unapproved. Validate the derived
+// release only after the owner confirmations and before any upload.
+export function verifyReviewDisclosure(bundle){
+  const code=text(bundle.get(planner));
+  const vars=JSON.parse(text(bundle.get(config))).vars;
+  requireOK(vars.CONTENT_REVIEW_APPROVED==='true'&&vars.APPROVED_RULES_VERSION===version&&
+    code.includes('const PROFESSIONALLY_REVIEWED=true;')&&
+    code.includes("reviewStatus:'OWNER CONFIRMED REVIEW'")&&
+    !code.includes('NOT PROFESSIONALLY REVIEWED')&&!code.includes('const PROFESSIONALLY_REVIEWED=false;'),
+    'Owner review confirmation is missing or inconsistent with the release.');
 }
 async function main(action){
   requireOK(['--check','--open','--upgrade','--pause','--prepare-coaching'].includes(action),'Choose --check, --prepare-coaching, --open, --upgrade or --pause.');
   requireOK(action==='--check'||(process.stdin.isTTY&&process.stdout.isTTY),'Run this in an interactive PowerShell window.');
   requireOK(fs.existsSync(cli),'The local Cloudflare CLI was not found.');
   const source=snapshot(action!=='--pause');
-  if(action==='--upgrade'||action==='--open')verifyReviewDisclosure(source);
   const prepare=action==='--prepare-coaching';
   const upgrade=action==='--upgrade'||prepare||action==='--check';
   const io={source,ask,deploy,log:console.log,

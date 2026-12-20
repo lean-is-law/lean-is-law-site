@@ -113,8 +113,18 @@ test('no setup on missing consent, backup failure, wrong target or partial stora
   assert.deepEqual(io.calls,['ask']);
   io.db.close();
 });
-test('the unreviewed disclosure release stops before asking for a false launch attestation',()=>{
-  assert.throws(()=>verifyReviewDisclosure(source),/Independent review has not taken place/);
+test('only the owner-confirmed release passes the review check, never a draft or mismatched bundle',async()=>{
+  assert.throws(()=>verifyReviewDisclosure(source),/review confirmation/);
+  const io=fixture();
+  await launch(io);
+  const confirmed=io.releases.at(-1);
+  verifyReviewDisclosure(confirmed);
+  for(const key of [cfg,'dist/plan-v2.js']){
+    const inconsistent=new Map(confirmed);
+    inconsistent.set(key,source.get(key));
+    assert.throws(()=>verifyReviewDisclosure(inconsistent),/review confirmation/);
+  }
+  assert.throws(()=>releaseCopy(source,{...io.answers,CONTENT_REVIEW_APPROVED:false}),/incomplete/);
 });
 function fixture(answers=['YES','YES','YES','YES','YES','OPEN BOTH']){
   const calls=[],releases=[];

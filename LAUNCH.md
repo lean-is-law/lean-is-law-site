@@ -2,7 +2,7 @@
 
 ## What is ready
 
-This is a test release of the ₹99 Personalised Workout Plan & Preference-Based Meal Ideas and the ₹499 one-hour Google Meet session. The customer-facing pages, generated PDFs and email templates describe the services without discussing certification or independent review. No professional endorsement is claimed. This wording does not establish legal compliance. The public site, saved purchases and live payment settings are unchanged by this branch.
+This release covers the ₹99 Personalised Workout Plan & Preference-Based Meal Ideas and the ₹499 one-hour Google Meet session. The customer-facing pages, generated PDFs and email templates describe the services without discussing certification or independent review. No professional endorsement is claimed. This wording does not establish legal compliance. The repository stays in test-safe mode. Only a confirmed release copy enables sales. Saved purchases use the existing database.
 
 ## Test the website
 
@@ -35,7 +35,7 @@ Only food choices, exclusions, staple preference, meal source, facilities, prepa
 
 ## Before any public change
 
-TODO(owner) The original release checklist requires independent trainer and dietitian review. The owner reported that this has not happened. The review requirement is independent of the text shown to customers. This build cannot honestly make the previous approval declaration. Do not run older launchers to publish it. Resolve that release requirement and recheck the disclosures, policy and safety review before any public rollout. Test the matching website, payment service and email copy together. A staging update does not pause or replace the current public site.
+The owner confirmed professional review on 20 December 2026 and requested release of the tested version. This is an owner confirmation, not an independent audit. The release script checks the private release copy after owner confirmation and before upload. It leaves the tracked and test settings off. For any later content change, confirm the review again. Use scripts/owner-launch.mjs --check for read-only checks, --upgrade for an approved update, --pause to stop new sales, and --open to resume a paused release after checking the issue. Keep the current deployment IDs available for rollback.
 
 ---
 
